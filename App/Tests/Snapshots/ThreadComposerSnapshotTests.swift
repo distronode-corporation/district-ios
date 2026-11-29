@@ -203,7 +203,16 @@ final class ThreadComposerSnapshotTests: ScreenSnapshotTestCase {
     }
 }
 
-/// The composer alone, under the space the thread would fill, for a model a test drives.
+/// The composer alone, at the top of the drawing, for a model a test drives.
+///
+/// ⛔ ANCHORED AT THE TOP, NOT UNDER A SPACER. A two-line reply box still settles at one of two
+/// heights a device pixel (a third of a point) apart on CI, after the fix below (#163: runs
+/// 46223625627, 46232101401 and 46259234955). Bottom-anchored, the bar's top edge is the window
+/// height minus that height, so the chips, the box and the text all moved with it: 6,025
+/// pixels differed in run 46259234955, against the about 1,645 that the 0.995 precision allows.
+/// Top-anchored, everything from the bar's top edge to the box's top border is laid out from a
+/// fixed origin. In that failure, the band below the text (the buttons) differed in 527
+/// pixels. The bar's lower edge adds at most one 390-pixel row. The precision is unchanged.
 ///
 /// ⛔ `afterBar` RUNS ONCE THE BAR HAS BEEN DRAWN EMPTY, for a step that fills the box. A
 /// two-line reply in a box first laid out with that text already in it has two stable heights,
@@ -221,7 +230,6 @@ struct ScopeComposerHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
             if let content = model.current {
                 ComposerBar(model: model, content: content)
                     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -232,6 +240,7 @@ struct ScopeComposerHost: View {
                         }
                     }
             }
+            Spacer(minLength: 0)
         }
         .task {
             await drive(model)
