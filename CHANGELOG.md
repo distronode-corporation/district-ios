@@ -125,8 +125,10 @@ entries have.
   prebuilt) instead of the static one, so two clean builds of the same commit are byte for
   byte identical; the static product's embedded framework held a stub linked in a random
   temporary directory. CI's `repeatable` job now blocks.
-- MARKETING_VERSION 3.4.0. DistrictCore `exactVersion` 8.5.0 (from 8.3.0, through 8.4.1 for
-  HQ by voice and 8.4.2 for account deletion).
+- MARKETING_VERSION 3.4.0. DistrictCore `exactVersion` 9.0.1 (from 8.3.0, through 8.4.1 for
+  HQ by voice, 8.4.2 for account deletion and 9.0.0 for the sign-in fixes). 9.0.1 adds the
+  `assurance_config_stale` error message and a stricter base64url decoder, and brings
+  swift-crypto 5.1.2 through the core's exact pin; swift-asn1 stays 1.7.3.
 - Phone numbers: the four tabs are a segmented control only when their names fit at its font
   (#110), otherwise the menu already used at accessibility text sizes, so « Mes numéros » is
   never cut on an iPhone 16e in French. `ParityFixes3Tests`.
