@@ -161,4 +161,69 @@ final class ShellLandingTests: ShellPathsTestCase {
         XCTAssertEqual(paths.compactTab, .overview)
         XCTAssertEqual(paths.compactPath(for: .overview), [hub])
     }
+
+    // MARK: - Link state
+
+    /// ⛔ A DESTINATION LINK DISMISSES AN OLDER BROWSER SHEET, so the sheet cannot sit over the
+    /// screen the newer link asked for (CodeRabbit on PR #140). Integrations opens in the browser.
+    func test_IOS_NAV_26_aDestinationLinkDismissesAnOlderBrowserSheet() throws {
+        let sheet = try link("/dashboard/district/studio/integrations")
+        let native = try link("/dashboard/district/studio/knowledge")
+        var pendingLink: AppLinkDestination?
+        var browserHandOff: AppLinkHandOff?
+        let first = try XCTUnwrap(AppLinkRouting.outcome(for: sheet))
+        XCTAssertEqual(first, .openInBrowser)
+        let firstLands = AppLinkRouting.receive(
+            first,
+            url: sheet,
+            pendingLink: &pendingLink,
+            browserHandOff: &browserHandOff
+        )
+        XCTAssertFalse(firstLands)
+        XCTAssertEqual(browserHandOff?.url, sheet)
+        let second = try XCTUnwrap(AppLinkRouting.outcome(for: native))
+        guard case let .destination(destination) = second else {
+            return XCTFail("expected a destination")
+        }
+        let secondLands = AppLinkRouting.receive(
+            second,
+            url: native,
+            pendingLink: &pendingLink,
+            browserHandOff: &browserHandOff
+        )
+        XCTAssertTrue(secondLands)
+        XCTAssertNil(browserHandOff, "the older sheet is dismissed")
+        XCTAssertEqual(pendingLink, destination)
+    }
+
+    /// ⛔ AND THE OTHER WAY ROUND: a browser link drops a held destination and presents the URL
+    /// exactly as delivered, query included.
+    func test_IOS_NAV_27_aBrowserLinkDropsAHeldDestination() throws {
+        let native = try link("/dashboard/district/studio/knowledge")
+        let sheet = try link("/dashboard/district/studio/integrations?tab=calendar")
+        var pendingLink: AppLinkDestination?
+        var browserHandOff: AppLinkHandOff?
+        let held = try XCTUnwrap(AppLinkRouting.outcome(for: native))
+        let heldLands = AppLinkRouting.receive(
+            held,
+            url: native,
+            pendingLink: &pendingLink,
+            browserHandOff: &browserHandOff
+        )
+        XCTAssertTrue(heldLands)
+        XCTAssertNotNil(pendingLink)
+        let sheetLands = AppLinkRouting.receive(
+            .openInBrowser,
+            url: sheet,
+            pendingLink: &pendingLink,
+            browserHandOff: &browserHandOff
+        )
+        XCTAssertFalse(sheetLands)
+        XCTAssertNil(pendingLink, "the held destination is dropped")
+        XCTAssertEqual(browserHandOff?.url, sheet)
+    }
+
+    private func link(_ path: String) throws -> URL {
+        try XCTUnwrap(URL(string: "https://www.distronode.com" + path))
+    }
 }

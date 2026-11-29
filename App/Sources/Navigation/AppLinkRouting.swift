@@ -184,6 +184,37 @@ enum AppLinkRouting {
         return integrations ? .openInBrowser : outcome
     }
 
+    /// What a claimed link does to the shell's two pieces of link state: the destination
+    /// held until it can land, and the browser sheet. Answers true when a destination is
+    /// now waiting, so the caller knows to try to land it.
+    ///
+    /// ⛔ LAST LINK WINS, IN BOTH DIRECTIONS, AND EACH ANSWER CLEARS THE OTHER'S STATE. A
+    /// hand-off drops a held destination with the sheet; a destination dismisses an older
+    /// browser sheet, which would otherwise sit over the screen the newer link asked for
+    /// until the user closed it. ⚠️ No queue: a second link is the one the user is looking
+    /// at, and honouring the first afterwards would navigate away from what they just asked for.
+    ///
+    /// ⚠️ PURE AND OUT HERE RATHER THAN INLINE IN ``ShellView``, so both directions are
+    /// pinned by a unit test and the view stays under its file-length ceiling.
+    static func receive(
+        _ outcome: AppLinkOutcome,
+        url: URL,
+        pendingLink: inout AppLinkDestination?,
+        browserHandOff: inout AppLinkHandOff?
+    ) -> Bool {
+        switch outcome {
+        case .openInBrowser:
+            // ⛔ URL AS DELIVERED: see ``AppLinkOutcome/openInBrowser``.
+            pendingLink = nil
+            browserHandOff = AppLinkHandOff(url: url)
+            return false
+        case let .destination(destination):
+            browserHandOff = nil
+            pendingLink = destination
+            return true
+        }
+    }
+
     /// The settings screen a District Studio link names.
     ///
     /// ⛔ THE WEB'S STUDIO IS THIS APP'S SETTINGS HUB, so no area is the hub and each area

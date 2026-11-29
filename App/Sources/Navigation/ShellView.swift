@@ -228,16 +228,15 @@ struct ShellView: View {
                     return
                 }
                 guard let outcome = AppLinkRouting.outcome(for: url) else { return }
-                switch outcome {
-                case .openInBrowser:
-                    // ⛔ URL AS DELIVERED, LAST LINK WINS: a held destination is cleared with the sheet.
-                    pendingLink = nil
-                    browserHandOff = AppLinkHandOff(url: url)
-                case let .destination(destination):
-                    // ⚠️ LAST ONE WINS, no queue. A second link is the one the user is
-                    // looking at, and honouring the first afterwards would navigate away
-                    // from what they just asked for.
-                    pendingLink = destination
+                // ⛔ LAST LINK WINS, and each answer clears the other's state (a newer
+                // destination dismisses an older sheet). See ``AppLinkRouting/receive``.
+                let landsHere = AppLinkRouting.receive(
+                    outcome,
+                    url: url,
+                    pendingLink: &pendingLink,
+                    browserHandOff: &browserHandOff
+                )
+                if landsHere {
                     resolvePendingLink()
                 }
             }
