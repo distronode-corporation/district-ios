@@ -61,6 +61,10 @@ struct CallHandlingView: View {
             .districtReadableWidth()
         }
         .navigationTitle(SettingsCopy.callsTitle)
+        // ⚠️ INLINE: the English title, "How calls are answered", is wider than the large-title
+        // bar, so a large title was truncated, and UIKit laid the screen out at two heights from
+        // one run to the next (issue #153). The copy is unchanged.
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             await model.load()
         }
