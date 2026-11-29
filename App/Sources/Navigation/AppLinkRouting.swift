@@ -169,11 +169,60 @@ enum AppLinkRouting {
         }
     }
 
+    /// What a URL means TO THIS APP: the core's answer, with the pages this app does not draw
+    /// sent to the browser.
+    ///
+    /// ⛔ THE STUDIO'S INTEGRATIONS PAGE OPENS IN THE BROWSER, AS IT DID BEFORE DistrictCore 9.0.0.
+    /// From 9.0.0 the resolver answers `/dashboard/district/studio/integrations` with a Studio
+    /// destination (district-macos draws that screen), and its note says an app with no
+    /// integrations screen must route it to the web page itself. This app has none, so the
+    /// link is ``AppLinkOutcome/openInBrowser`` here, before any route is chosen.
+    static func outcome(for url: URL) -> AppLinkOutcome? {
+        guard let outcome = AppLinkResolver.resolve(url) else { return nil }
+        guard case let .destination(destination) = outcome else { return outcome }
+        let integrations = destination.section == .studio && destination.studioArea == .integrations
+        return integrations ? .openInBrowser : outcome
+    }
+
+    /// What a claimed link does to the shell's two pieces of link state: the destination
+    /// held until it can land, and the browser sheet. Answers true when a destination is
+    /// now waiting, so the caller knows to try to land it.
+    ///
+    /// ⛔ LAST LINK WINS, IN BOTH DIRECTIONS, AND EACH ANSWER CLEARS THE OTHER'S STATE. A
+    /// hand-off drops a held destination with the sheet; a destination dismisses an older
+    /// browser sheet, which would otherwise sit over the screen the newer link asked for
+    /// until the user closed it. ⚠️ No queue: a second link is the one the user is looking
+    /// at, and honouring the first afterwards would navigate away from what they just asked for.
+    ///
+    /// ⚠️ PURE AND OUT HERE RATHER THAN INLINE IN ``ShellView``, so both directions are
+    /// pinned by a unit test and the view stays under its file-length ceiling.
+    static func receive(
+        _ outcome: AppLinkOutcome,
+        url: URL,
+        pendingLink: inout AppLinkDestination?,
+        browserHandOff: inout AppLinkHandOff?
+    ) -> Bool {
+        switch outcome {
+        case .openInBrowser:
+            // ⛔ URL AS DELIVERED: see ``AppLinkOutcome/openInBrowser``.
+            pendingLink = nil
+            browserHandOff = AppLinkHandOff(url: url)
+            return false
+        case let .destination(destination):
+            browserHandOff = nil
+            pendingLink = destination
+            return true
+        }
+    }
+
     /// The settings screen a District Studio link names.
     ///
     /// ⛔ THE WEB'S STUDIO IS THIS APP'S SETTINGS HUB, so no area is the hub and each area
-    /// is the hub's own row for it (see ``SettingsHubView/groups``). The core has already
-    /// sent every area this app cannot draw (`integrations`, `video`) to the browser.
+    /// is the hub's own row for it (see ``SettingsHubView/groups``). `video` never arrives:
+    /// the core has no ``StudioArea`` case for it, so it resolves to the browser before
+    /// this function is ever asked. `.integrations` arrives since 9.0.0 and is normally
+    /// answered by ``outcome(for:)`` before this is asked; the `.hub` arm below is the
+    /// never-nowhere fallback for a caller that skipped it.
     ///
     /// ⛔ A SCREEN ``RouteGate`` HIDES FROM THIS ROLE LANDS ON THE HUB INSTEAD. A viewer
     /// sharing a persona link would otherwise open a screen whose first read answers 403;
@@ -189,6 +238,7 @@ enum AppLinkRouting {
         case .callHandling: .calls
         case .skills: .capabilities
         case .knowledge: .knowledge
+        case .integrations: .hub
         }
         let route = Route.workspaceSettings(workspaceId: workspaceId, role: role, section: section)
         if case .hidden = RouteGate.gate(for: route, role: role) {

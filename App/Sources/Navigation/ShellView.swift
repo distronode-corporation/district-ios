@@ -227,17 +227,16 @@ struct ShellView: View {
                     Task { await container.schedulingHandoffFlow.receive(url) }
                     return
                 }
-                guard let outcome = AppLinkResolver.resolve(url) else { return }
-                switch outcome {
-                case .openInBrowser:
-                    // ⚠️ THE URL AS DELIVERED, NEVER A REBUILT ONE. Query and fragment
-                    // included: the page the tap named is the page that has to open.
-                    browserHandOff = AppLinkHandOff(url: url)
-                case let .destination(destination):
-                    // ⚠️ LAST ONE WINS, no queue. A second link is the one the user is
-                    // looking at, and honouring the first afterwards would navigate away
-                    // from what they just asked for.
-                    pendingLink = destination
+                guard let outcome = AppLinkRouting.outcome(for: url) else { return }
+                // ⛔ LAST LINK WINS, and each answer clears the other's state (a newer
+                // destination dismisses an older sheet). See ``AppLinkRouting/receive``.
+                let landsHere = AppLinkRouting.receive(
+                    outcome,
+                    url: url,
+                    pendingLink: &pendingLink,
+                    browserHandOff: &browserHandOff
+                )
+                if landsHere {
                     resolvePendingLink()
                 }
             }
