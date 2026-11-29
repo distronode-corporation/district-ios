@@ -203,7 +203,7 @@ jobs:
       # repository. The CLI itself is free (MIT), so install a pinned version and run it,
       # the same way district-scheduler does. `go install` of a tagged module is checked
       # against the Go checksum database. `.gitleaks.toml` is picked up from the root.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.25"
           cache: false
@@ -544,12 +544,13 @@ jobs:
       # dropped from the target lose their tests just as quietly. The floor is a ratchet,
       # set a little below the count (486 on iPhone and iPad on 2026-10-01; about 472 after
       # the recording removal deleted 17 tests with the scheduler recordings, notes and
-      # storage screens and added 3; 833 on iPhone with 3.2.0's watch round 2, 2026-10-25):
+      # storage screens and added 3; 833 on iPhone with 3.2.0's watch round 2, 2026-10-25;
+      # 2503 on iPhone and iPad after the snapshot and coverage work, 2026-11-27):
       # raise it when tests are added, and lower it only in
       # the commit that deletes tests on purpose.
       - name: DistrictAITests were discovered
         run: |
-          minimum=820
+          minimum=2450
           executed=$(sed -n 's/.*Executed \([0-9]*\) tests\{0,1\}, with.*/\1/p' xcodebuild-test.log | sort -n | tail -1)
           echo "app-target tests executed - ${executed:-0} (at least $minimum expected)"
           if [ -z "$executed" ] || [ "$executed" -lt "$minimum" ]; then
@@ -740,8 +741,11 @@ jobs:
   # iPad leg's verdict on a change is the queued commit once the merge queue is on, and
   # until then the push to main that follows its merge. Removing
   # `app (iPad)` from the ruleset's required checks would let this job go.
+  # The name is the required check's only on a pull request. On a merge_group run the job is
+  # skipped, and a skipped job reports success, so under the real name it would sit beside the
+  # real `app (iPad)` and could satisfy the requirement before the real build finished (#172).
   app-ipad-pr-stand-in:
-    name: app (iPad)
+    name: ${{ github.event_name == 'pull_request' && 'app (iPad)' || 'app (iPad) (pull request stand-in, not run)' }}
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -755,8 +759,9 @@ jobs:
   # require `repeatable`, so the queued commit is held until its two builds match; a required
   # check must report on the pull request too, and without one a pull request could never be
   # queued. This job tests nothing and says so, like `app (iPad)` above.
+  # Named for the check on a pull request only, for the reason given at `app-ipad-pr-stand-in`.
   repeatable-pr-stand-in:
-    name: repeatable
+    name: ${{ github.event_name == 'pull_request' && 'repeatable' || 'repeatable (pull request stand-in, not run)' }}
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -899,7 +904,7 @@ jobs:
       # The retry is a backstop for a snapshot GitHub has not finished storing, not the way
       # the two jobs are ordered (see above). A run whose log ends in "Retry timeout
       # exceeded" has NOT reviewed the Swift packages: re-run that job.
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
           retry-on-snapshot-warnings: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
