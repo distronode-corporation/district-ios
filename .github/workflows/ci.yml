@@ -48,7 +48,10 @@ permissions:
 # cancel it: the proof run would vanish because someone pushed a docs change.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A merge_group run cancels too: a queue entry that is removed and re-queued gets the SAME
+  # gh-readonly-queue ref, so without this its new run waits "pending" behind the dead run of
+  # the removed entry (still holding a queued macOS job) before any check can report.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   verify:
