@@ -42,8 +42,9 @@ on:
 permissions:
   contents: read
 
-# Per ref and per trigger. Only pull requests cancel in flight: a superseded PR run is
-# waste, a superseded main run is history. A manual dispatch gets its own group, because a
+# Per ref and per trigger. Pull requests and merge-queue runs cancel in flight: a superseded
+# PR run, or the run of a queue entry that left the queue, is waste; a superseded main run is
+# history. A manual dispatch gets its own group, because a
 # group holds one pending run at most, and a push arriving behind a pending dispatch would
 # cancel it: the proof run would vanish because someone pushed a docs change.
 concurrency:
