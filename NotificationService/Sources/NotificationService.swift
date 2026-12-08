@@ -8,16 +8,10 @@ import UserNotifications
 /// one question. See ``MessageAlertNaming`` for the decisions and why each failure is the
 /// alert as sent.
 ///
-/// ⛔ THE CONTENT HANDLER IS CALLED EXACTLY ONCE, whichever comes first: the answer, or
-/// `serviceExtensionTimeWillExpire`. A second call is ignored, a missing one would leave iOS
-/// to show the original late.
-///
-/// ⚠️ `@unchecked Sendable`: the handler and the original content are set once in
-/// ``didReceive(_:withContentHandler:)``, before any task starts, and taken under ``lock``.
+/// The bookkeeping (the payload, the title, the handler called exactly once) is
+/// ``MessageAlertDelivery``, in the shared code the app's tests reach.
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
-    private let lock = NSLock()
-    private var deliver: ((UNNotificationContent) -> Void)?
-    private var original: UNNotificationContent?
+    private var delivery: MessageAlertDelivery?
     private var work: Task<Void, Never>?
 
     override func didReceive(
@@ -25,15 +19,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
         let content = request.content
-        lock.withLock {
-            deliver = contentHandler
-            original = content
-        }
-        let payload = content.userInfo.reduce(into: [String: String]()) { flat, pair in
-            if let key = pair.key as? String, let value = pair.value as? String {
-                flat[key] = value
-            }
-        }
+        delivery = MessageAlertDelivery(original: content, handler: contentHandler)
+        let payload = MessageAlertDelivery.payload(content.userInfo)
         guard let target = MessageAlertNaming.target(
             categoryIdentifier: content.categoryIdentifier,
             payload: payload
@@ -69,23 +56,9 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         finish(named: nil)
     }
 
-    /// Deliver the alert: with the name in its title when there is one, as sent otherwise.
+    /// Deliver the alert once, in the language the extension's bundle words its title in.
     private func finish(named name: String?) {
-        let pending = lock.withLock { () -> (((UNNotificationContent) -> Void)?, UNNotificationContent?) in
-            defer { deliver = nil }
-            return (deliver, original)
-        }
-        guard let handler = pending.0, let original = pending.1 else { return }
-        handler(Self.content(from: original, name: name))
-    }
-
-    private static func content(from original: UNNotificationContent, name: String?) -> UNNotificationContent {
         let template = Bundle.main.localizedString(forKey: MessageAlertNaming.titleKey, value: nil, table: nil)
-        guard let name,
-              let title = MessageAlertNaming.title(template: template, name: name),
-              let named = original.mutableCopy() as? UNMutableNotificationContent
-        else { return original }
-        named.title = title
-        return named
+        delivery?.finish(named: name, template: template)
     }
 }
