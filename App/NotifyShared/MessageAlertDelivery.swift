@@ -4,8 +4,9 @@ import UserNotifications
 /// The notification service extension's delivery of one alert: the payload it reads, the title
 /// it writes, and the content handler called exactly once (#155).
 ///
-/// ⚠️ SHARED, NOT IN THE EXTENSION, so the app's tests can reach it: an app-hosted unit test
-/// cannot load an extension's code. ``NotificationService`` keeps only the system callbacks.
+/// ⚠️ SHARED BY THE APP AND THE EXTENSION (`project.yml` compiles `App/NotifyShared` into both),
+/// so the app's tests can reach it: an app-hosted unit test cannot load an extension's own
+/// code. ``NotificationService`` keeps only the system callbacks.
 ///
 /// ⛔ THE CONTENT HANDLER IS CALLED EXACTLY ONCE, whichever comes first: the answer, or
 /// `serviceExtensionTimeWillExpire`. A second call is ignored, a missing one would leave iOS
