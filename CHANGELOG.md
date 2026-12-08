@@ -121,10 +121,11 @@ entries have.
   release archive and CI's `repeatable` job pass the same file, so the shipped binary is built
   exactly as the repeatable check builds it; with stubs, the linker ordered LiveKit's seven
   selector references differently from one link to the next.
-- Sentry is linked as its dynamic XCFramework (`Sentry-Dynamic`, still 9.30.1 and still
-  prebuilt) instead of the static one, so two clean builds of the same commit are byte for
-  byte identical; the static product's embedded framework held a stub linked in a random
-  temporary directory. CI's `repeatable` job now blocks.
+- Sentry is linked as its dynamic XCFramework (`Sentry-Dynamic`, still prebuilt) instead of
+  the static one, so two clean builds of the same commit are byte for byte identical; the
+  static product's embedded framework held a stub linked in a random temporary directory.
+  CI's `repeatable` job now blocks.
+- Crash reporting runs on Sentry 9.36.1 (was 9.30.1).
 - MARKETING_VERSION 3.4.0. DistrictCore `exactVersion` 9.0.1 (from 8.3.0, through 8.4.1 for
   HQ by voice, 8.4.2 for account deletion and 9.0.0 for the sign-in fixes). 9.0.1 adds the
   `assurance_config_stale` error message and a stricter base64url decoder, and brings
