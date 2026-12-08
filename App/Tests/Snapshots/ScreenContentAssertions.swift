@@ -3,13 +3,13 @@ import DistrictL10n
 import SwiftUI
 import XCTest
 
-/// For the screens CI's simulator draws blank: assert what VoiceOver reads instead of an image.
-///
-/// ⚠️ CI's macos-26 runner draws some screens as an empty frame whichever renderer is used
-/// (the setup wizard's callers, calls and go-live steps; run 45871312893), although the same drawings
-/// are complete on a Mac's simulator. A blank reference would compare nothing, so these
-/// screens are checked by the words and controls they put in the accessibility tree
+/// What a screen reads aloud: the words and controls it puts in the accessibility tree
 /// (``HostedAccessibility``), in English and French, over the same recorded responses.
+///
+/// ⚠️ IT STARTED AS A STAND-IN FOR IMAGES. CI's macos-26 runner drew the setup wizard's callers,
+/// calls and go-live steps as an empty frame (run 45871312893) while they were hosted inside a
+/// second `NavigationStack`; hosted as the app hosts them they draw fully (#161), and those
+/// steps are now drawn as images too. The read-aloud checks stay alongside them.
 extension ScreenSnapshotTestCase {
     /// Builds the screen `make` returns over a container answering `replies`, then fails unless
     /// every string `expected` gives for the language is part of some element's label.
