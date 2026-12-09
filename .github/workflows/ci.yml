@@ -42,13 +42,17 @@ on:
 permissions:
   contents: read
 
-# Per ref and per trigger. Only pull requests cancel in flight: a superseded PR run is
-# waste, a superseded main run is history. A manual dispatch gets its own group, because a
+# Per ref and per trigger. Pull requests and merge-queue runs cancel in flight: a superseded
+# PR run, or the run of a queue entry that left the queue, is waste; a superseded main run is
+# history. A manual dispatch gets its own group, because a
 # group holds one pending run at most, and a push arriving behind a pending dispatch would
 # cancel it: the proof run would vanish because someone pushed a docs change.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A merge_group run cancels too: a queue entry that is removed and re-queued gets the SAME
+  # gh-readonly-queue ref, so without this its new run waits "pending" behind the dead run of
+  # the removed entry (still holding a queued macOS job) before any check can report.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   verify:
