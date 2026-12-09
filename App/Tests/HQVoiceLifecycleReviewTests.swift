@@ -75,11 +75,16 @@ final class HQVoiceLifecycleReviewTests: HQVoiceSessionCase {
     // MARK: - The agent-join window and the agent leaving
 
     /// ⛔ NO AGENT WITHIN 20 SECONDS: discarded, not ended, in the service's busy words.
+    ///
+    /// ⚠️ THE WAIT INCLUDES THE ROOM: the session disconnects in its own task while the discard
+    /// is sent, so the discard can land first (merge queue run 48186692145).
     func testNoAgentWithinTheWindowDiscardsTheSession() async {
         let session = makeSession(agentNeverJoins: true)
         await goLive(session)
-        let gone = await eventually { session.phase == .ended(.noAgent) && discarded == 1 }
-        XCTAssertTrue(gone, "got \(session.phase)")
+        let gone = await eventually {
+            session.phase == .ended(.noAgent) && discarded == 1 && !engine.isConnected
+        }
+        XCTAssertTrue(gone, "got \(session.phase), connected \(engine.isConnected)")
         XCTAssertEqual(waitedForAgent, [HQVoiceSession.agentJoinSeconds])
         XCTAssertEqual(HQVoiceSession.agentJoinSeconds, 20)
         XCTAssertEqual(ended, 0)
@@ -132,8 +137,11 @@ final class HQVoiceLifecycleReviewTests: HQVoiceSessionCase {
         let session = makeSession()
         await goLive(session)
         engine.emit(.agentLeft)
-        let gone = await eventually { session.phase == .ended(.agentLeft) && ended == 1 }
-        XCTAssertTrue(gone, "got \(session.phase), end \(ended)")
+        // ⚠️ THE WAIT INCLUDES THE ROOM, for the reason above.
+        let gone = await eventually {
+            session.phase == .ended(.agentLeft) && ended == 1 && !engine.isConnected
+        }
+        XCTAssertTrue(gone, "got \(session.phase), end \(ended), connected \(engine.isConnected)")
         XCTAssertEqual(discarded, 0)
         XCTAssertFalse(engine.isConnected)
         XCTAssertFalse(stack.hasLiveRoom)
