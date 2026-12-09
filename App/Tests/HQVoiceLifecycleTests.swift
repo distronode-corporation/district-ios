@@ -36,8 +36,12 @@ final class HQVoiceLifecycleTests: HQVoiceSessionCase {
         await goLive(session)
         XCTAssertTrue(session.isMicrophoneOn)
         _ = HQVoiceSession.forScreen(container: container, workspaceId: "ws2", role: .agency)
-        let gone = await eventually { session.phase == .ended(.byMember) && ended == 1 }
-        XCTAssertTrue(gone, "got \(session.phase)")
+        // ⚠️ THE WAIT INCLUDES THE ROOM: the session disconnects in its own task while the end
+        // is sent, so the end can land first (merge queue run 48186692145).
+        let gone = await eventually {
+            session.phase == .ended(.byMember) && ended == 1 && !engine.isConnected
+        }
+        XCTAssertTrue(gone, "got \(session.phase), connected \(engine.isConnected)")
         XCTAssertFalse(engine.isConnected)
         XCTAssertFalse(session.isMicrophoneOn)
         XCTAssertFalse(stack.hasLiveRoom)
