@@ -17,7 +17,8 @@ version's section, which the lane never reads.
 ## [Unreleased]
 
 What 3.4.0 and 3.4.1 ship, in detail, until 3.4.1 is on sale. The `[3.4.1]` and `[3.4.0]`
-sections below are their App Store What's New, which the release lane sends verbatim, so
+sections below are their English App Store What's New (the French is
+`release-notes/fr-CA/<version>.txt`), which the release lane sends verbatim, so
 these entries move to `## 3.4.1 in detail` and `## 3.4.0 in detail` sections under them after
 the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are under
 "Since 3.4.0" at the end.
@@ -177,9 +178,9 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
   `MessageAlertDeliveryTests`; behaviour is the same (#183).
 - Release builds (#141, #150) are built with `Reproducible.xcconfig`, which turns off Objective-C selector
   stubs (`-fno-objc-msgsend-selector-stubs`) for every target, LiveKit's included. The
-  release archive and CI's `repeatable` job pass the same file, so the shipped binary is built
-  exactly as the repeatable check builds it; with stubs, the linker ordered LiveKit's seven
-  selector references differently from one link to the next.
+  signed release archive and CI's `repeatable` job pass the same file; the job builds twice
+  unsigned and compares those builds, not the signed archive. With stubs, the linker ordered
+  LiveKit's seven selector references differently from one link to the next.
 - Sentry is linked as its dynamic XCFramework (`Sentry-Dynamic`, still prebuilt) instead of
   the static one, so two clean builds of the same commit are byte for byte identical; the
   static product's embedded framework held a stub linked in a random temporary directory.
