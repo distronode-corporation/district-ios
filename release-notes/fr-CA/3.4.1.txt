@@ -1,0 +1,7 @@
+Petites corrections pour la connexion, les appels et l'application Apple Watch.
+
+- Une nouvelle connexion pendant que l'application actualise votre session n'est plus perdue. Si une demande était en cours à ce moment, l'application vous invite à réessayer.
+- Les détails d'un appel n'affichent plus le bouton « Voir la transcription » pour un appel sans transcription.
+- Quand votre iPhone ne peut pas lire vos espaces de travail, l'application Apple Watch continue d'afficher ce qu'elle a reçu en dernier au lieu d'indiquer que vous n'avez aucun espace de travail.
+- En français, la dernière étape de configuration dit « 0 vérification restante » au singulier.
+- Petites corrections : un appel ne continue plus de se joindre après que vous l'avez quitté, les informations d'identification d'un transporteur sont masquées pendant la saisie, l'activité en direct d'un appel n'affiche plus une ancienne ligne de transcription, et la déconnexion retire l'activité en direct d'un appel terminé.

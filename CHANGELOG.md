@@ -16,10 +16,11 @@ version's section, which the lane never reads.
 
 ## [Unreleased]
 
-What 3.4.0 ships, in detail, until it is on sale. The `[3.4.0]` section below is its App
-Store What's New, which the release lane sends verbatim, so these entries move to a
-`## 3.4.0 in detail` section under it after the release, as the 2.2 and 3.0.0 to 3.3.0
-entries have.
+What 3.4.0 and 3.4.1 ship, in detail, until 3.4.1 is on sale. The `[3.4.1]` and `[3.4.0]`
+sections below are their App Store What's New, which the release lane sends verbatim, so
+these entries move to `## 3.4.1 in detail` and `## 3.4.0 in detail` sections under them after
+the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are under
+"Since 3.4.0" at the end.
 
 ### Known limits
 
@@ -168,6 +169,39 @@ entries have.
   A fetch that fails (a carrier media URL that wants the carrier's own sign-in answers 401) says
   "This attachment can't be opened here". The copy is removed when the preview closes. App-only
   and interim: the timeline's `mediaUrls` still carries no type or name.
+
+### Since 3.4.0
+
+- Calls: a room join ends if a leave or an audio yield lands during one of its awaits; the
+  joining phase is held across teardown (#134).
+- Settings: a carrier credential is typed into a `SecureField` (#134).
+- Live Activity: the excerpt clears when the transcript no longer has a line to show, and
+  sign-out also takes down ended calls still on screen (#134).
+- Setup: at 0 checks left, step 6 says « 0 vérification restante aujourd'hui. »;
+  `setup.golive_attempts_left` is one plural entry and `setup.golive_attempts_left_one` is
+  gone (#136, fixes #130).
+- DistrictCore `exactVersion` 9.0.1, from 8.5.0 at v3.4.0 (#140, #178):
+  9.0.0's sign-in fixes keep a session refresh from losing a newer login; a request that a
+  newer login overtook answers `retryLater(.sessionReplaced)`, shown as
+  `session.session_replaced`. 9.0.1 adds the `assurance_config_stale` message and a stricter
+  base64url decoder.
+- Apple Watch: a workspace list the iPhone cannot read keeps the Watch's last snapshot instead
+  of sending "no workspace" (#158, fixes #152).
+- Call detail: no Show transcript for a call the service reports has none
+  (`hasTranscript: false`); a missing field keeps the button (#160, fixes #159).
+- Notification service extension: its delivery bookkeeping moves to `App/NotifyShared` with
+  `MessageAlertDeliveryTests`; behaviour is the same (#183).
+- Crash reporting: Sentry 9.36.1 (#184).
+
+## [3.4.1] - 2026-12-10
+
+Small fixes for signing in, calls and the Apple Watch app.
+
+- Signing in again while the app refreshes your session no longer loses the new sign-in. If a request was running at that moment, the app asks you to try again.
+- A call's details no longer show a Show transcript button for a call that has no transcript.
+- When your iPhone cannot read your workspaces, the Apple Watch app keeps showing what it last received instead of saying you have no workspace.
+- In French, the last setup step says « 0 vérification restante » in the singular.
+- Smaller fixes: a call no longer keeps joining after you leave it, a carrier credential is hidden as you type it, a call's Live Activity no longer shows an old transcript line, and signing out removes a finished call's Live Activity.
 
 ## [3.4.0] - 2026-11-15
 
