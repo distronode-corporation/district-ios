@@ -111,6 +111,16 @@ final class SchedulingEventTypeListsSnapshotTests: SchedulingWriteSnapshotCase {
         }
     }
 
+    /// The one-question editor as "Add" opens it, drawn on its own through the `editorOnly`
+    /// seam (a presented sheet is not part of an image). CI once drew it blank (#161).
+    func testQuestionEditorAdd() async throws {
+        try await assertScreen(devices: [.iPhone]) { container in
+            let model = self.questions(container)
+            model.beginAdd()
+            return SchedulingEventTypeQuestionsSheet(model: model, editorOnly: true)
+        }
+    }
+
     func testQuestionsEmpty() async throws {
         try await assertScreen(["op:eventTypes.questions.list": .noItems], devices: [.iPhone]) { container in
             SchedulingEventTypeQuestionsSheet(model: self.questions(container))

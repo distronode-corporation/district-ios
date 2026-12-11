@@ -47,21 +47,26 @@ final class SetupStepSnapshotTests: ScreenSnapshotTestCase {
         testName: String = #function,
         line: UInt = #line
     ) async throws {
-        try await assertScreen(replies, testName: testName, line: line) { container in
+        // ⛔ THE WIZARD BRINGS ITS OWN `NavigationStack` (it is a sheet), so the harness adds
+        // none: inside a second one, its later steps drew as an empty frame on CI (#161).
+        try await assertScreen(replies, ownsNavigation: true, testName: testName, line: line) { container in
             SetupWizardView(container: container, workspaceId: Self.workspace, workspaceName: "Contract Clinic") {}
         }
     }
 
-    /// The wizard checked by what it reads aloud, for the steps CI draws blank
-    /// (see ``assertScreenContent(_:locales:expected:file:line:screen:)``).
+    /// The wizard drawn, and also checked by what it reads aloud
+    /// (see ``assertScreenContent(_:locales:expected:file:line:screen:)``), for the steps CI
+    /// once drew blank.
     private func assertWizardContent(
         _ replies: [String: FixtureTransport.Reply],
+        testName: String = #function,
         line: UInt = #line,
         expected: @escaping () -> [String]
     ) async throws {
         try await assertScreenContent(replies, expected: { _ in expected() }, line: line, screen: { container in
             SetupWizardView(container: container, workspaceId: Self.workspace, workspaceName: "Contract Clinic") {}
         })
+        try await assertWizard(replies, testName: testName, line: line)
     }
 
     // MARK: - The steps

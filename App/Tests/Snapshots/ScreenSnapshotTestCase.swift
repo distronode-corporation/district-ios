@@ -101,12 +101,16 @@ class ScreenSnapshotTestCase: XCTestCase {
     ///     one drawing's writes or reads cannot leak into the next.
     ///   - expectAllAnswered: fails the test if the screen asked for a path with no reply,
     ///     which would have drawn a failure state nobody chose.
+    ///   - ownsNavigation: the screen brings its own `NavigationStack` (a sheet such as the setup
+    ///     wizard, or the shell, whose tabs each hold one), so the harness does not wrap it in
+    ///     another (#161).
     func assertScreen(
         _ replies: [String: FixtureTransport.Reply] = [:],
         sequences: [String: [FixtureTransport.Reply]] = [:],
         devices: [Device] = Device.allCases,
         locales: [L10nLocale] = [.en, .frCA],
         expectAllAnswered: Bool = true,
+        ownsNavigation: Bool = false,
         file: StaticString = #filePath,
         testName: String = #function,
         line: UInt = #line,
@@ -123,10 +127,7 @@ class ScreenSnapshotTestCase: XCTestCase {
                 let transport = FixtureTransport(replies, sequences: sequences)
                 let container = try await container(transport)
                 let controller = UIHostingController(
-                    // ⚠️ INLINE TITLES: the space under a large title came out 5 points taller in
-                    // a long run than in a short one (runs 45891588712 and 45891796773), so a
-                    // drawing depended on what ran before it. An inline title has no such gap.
-                    rootView: NavigationStack { make(container).toolbarTitleDisplayMode(.inline) }
+                    rootView: Self.navigation(make(container), owned: ownsNavigation)
                         .environment(\.dynamicTypeSize, .large)
                         .transaction { $0.animation = nil }
                 )
@@ -162,6 +163,24 @@ class ScreenSnapshotTestCase: XCTestCase {
                 window.rootViewController = nil
                 window.windowScene = nil
             }
+        }
+    }
+
+    /// The screen in the harness's `NavigationStack`, or as it is when it brings its own.
+    ///
+    /// ⚠️ INLINE TITLES: the space under a large title came out 5 points taller in a long run
+    /// than in a short one (runs 45891588712 and 45891796773), so a drawing depended on what ran
+    /// before it. An inline title has no such gap.
+    ///
+    /// ⛔ ONE STACK, NEVER TWO. A screen with its own stack inside the harness's drew its bar
+    /// below an empty one, and on CI's runner some of those screens (the setup wizard's later
+    /// steps, the phone's tab shell) drew as an empty frame (#161).
+    @ViewBuilder
+    static func navigation(_ screen: some View, owned: Bool) -> some View {
+        if owned {
+            screen
+        } else {
+            NavigationStack { screen.toolbarTitleDisplayMode(.inline) }
         }
     }
 

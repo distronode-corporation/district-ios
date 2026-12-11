@@ -38,7 +38,15 @@ final class ShellSnapshotTests: ScreenSnapshotTestCase {
         testName: String = #function,
         line: UInt = #line
     ) async throws {
-        try await assertScreen(replies, devices: devices, testName: testName, line: line) { container in
+        // ⛔ AS THE APP HOSTS IT: ``RootView`` is the window's root, and the shell's tabs each
+        // bring their own `NavigationStack`, so the harness adds none (#161).
+        try await assertScreen(
+            replies,
+            devices: devices,
+            ownsNavigation: true,
+            testName: testName,
+            line: line
+        ) { container in
             RootView(
                 container: container,
                 push: PushRegistrar(container: container),
@@ -63,19 +71,19 @@ final class ShellSnapshotTests: ScreenSnapshotTestCase {
     /// The list's default workspace (a viewer's): the read-only shell.
     func testShellViewer() async throws {
         select(nil)
-        try await assertRoot(Self.overview(for: "ws-contract-viewer", role: "viewer"), devices: [.iPad])
+        try await assertRoot(Self.overview(for: "ws-contract-viewer", role: "viewer"))
     }
 
     /// A client's workspace: every tab a client may open.
     func testShellClient() async throws {
         select("ws-contract-client")
-        try await assertRoot(Self.overview(for: "ws-contract-client", role: "client"), devices: [.iPad])
+        try await assertRoot(Self.overview(for: "ws-contract-client", role: "client"))
     }
 
     /// An agency's workspace, the one role that sees every workspace's switcher.
     func testShellAgency() async throws {
         select("ws-contract-active")
-        try await assertRoot(Self.overview(for: "ws-contract-active", role: "agency"), devices: [.iPad])
+        try await assertRoot(Self.overview(for: "ws-contract-active", role: "agency"))
     }
 
     /// No workspace at all: the shell's empty state rather than a tab bar over nothing.
