@@ -16,10 +16,12 @@ version's section, which the lane never reads.
 
 ## [Unreleased]
 
-What 3.4.0 ships, in detail, until it is on sale. The `[3.4.0]` section below is its App
-Store What's New, which the release lane sends verbatim, so these entries move to a
-`## 3.4.0 in detail` section under it after the release, as the 2.2 and 3.0.0 to 3.3.0
-entries have.
+What 3.4.0 and 3.4.1 ship, in detail, until 3.4.1 is on sale. The `[3.4.1]` and `[3.4.0]`
+sections below are their English App Store What's New (the French is
+`release-notes/fr-CA/<version>.txt`), which the release lane sends verbatim, so
+these entries move to `## 3.4.1 in detail` and `## 3.4.0 in detail` sections under them after
+the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are under
+"Since 3.4.0" at the end.
 
 ### Known limits
 
@@ -116,20 +118,8 @@ entries have.
 
 ### Changed
 
-- Release builds are built with `Reproducible.xcconfig`, which turns off Objective-C selector
-  stubs (`-fno-objc-msgsend-selector-stubs`) for every target, LiveKit's included. The
-  release archive and CI's `repeatable` job pass the same file, so the shipped binary is built
-  exactly as the repeatable check builds it; with stubs, the linker ordered LiveKit's seven
-  selector references differently from one link to the next.
-- Sentry is linked as its dynamic XCFramework (`Sentry-Dynamic`, still prebuilt) instead of
-  the static one, so two clean builds of the same commit are byte for byte identical; the
-  static product's embedded framework held a stub linked in a random temporary directory.
-  CI's `repeatable` job now blocks.
-- Crash reporting runs on Sentry 9.36.1 (was 9.30.1).
-- MARKETING_VERSION 3.4.0. DistrictCore `exactVersion` 9.0.1 (from 8.3.0, through 8.4.1 for
-  HQ by voice, 8.4.2 for account deletion and 9.0.0 for the sign-in fixes). 9.0.1 adds the
-  `assurance_config_stale` error message and a stricter base64url decoder, and brings
-  swift-crypto 5.1.2 through the core's exact pin; swift-asn1 stays 1.7.3.
+- MARKETING_VERSION 3.4.0. DistrictCore `exactVersion` 8.5.0 (from 8.3.0, through 8.4.1 for
+  HQ by voice and 8.4.2 for account deletion).
 - Phone numbers: the four tabs are a segmented control only when their names fit at its font
   (#110), otherwise the menu already used at accessibility text sizes, so « Mes numéros » is
   never cut on an iPhone 16e in French. `ParityFixes3Tests`.
@@ -144,10 +134,6 @@ entries have.
   list refuses a new "what you do" with a sentence and sends nothing); back on step 1 after
   step 4, the saved address and time zone are kept; an existing "what you do" question keeps
   its switch.
-- Setup wizard (#130): at 0 checks left, step 6 says « 0 vérification restante
-  aujourd'hui. » in French, which takes the singular for 0 and 1; English still says
-  "0 checks left today." The sentence is one plural catalog entry now, so each language
-  picks its own form.
 - Lists and cards (#108): Contacts, Inbox and Calls no longer draw a line above the first row,
   and the Carrier, Persona and scheduling image cards no longer repeat their row's label as a
   title. `VisualWalk302Tests`.
@@ -168,6 +154,48 @@ entries have.
   A fetch that fails (a carrier media URL that wants the carrier's own sign-in answers 401) says
   "This attachment can't be opened here". The copy is removed when the preview closes. App-only
   and interim: the timeline's `mediaUrls` still carries no type or name.
+
+### Since 3.4.0
+
+- Calls: a room join ends if a leave or an audio yield lands during one of its awaits; the
+  joining phase is held across teardown (#134).
+- Settings: a carrier credential is typed into a `SecureField` (#134).
+- Live Activity: the excerpt clears when the transcript no longer has a line to show, and
+  sign-out also takes down ended calls still on screen (#134).
+- Setup: at 0 checks left, step 6 says « 0 vérification restante aujourd'hui. »;
+  `setup.golive_attempts_left` is one plural entry and `setup.golive_attempts_left_one` is
+  gone (#136, fixes #130).
+- DistrictCore `exactVersion` 9.0.1 (from 8.5.0 in 3.4.0) (#140, #178). 9.0.0's sign-in fixes
+  keep a session refresh from losing a newer login; a request that a newer login overtook
+  answers `retryLater(.sessionReplaced)`, shown as `session.session_replaced`. 9.0.1 adds the
+  `assurance_config_stale` error message and a stricter base64url decoder, and brings
+  swift-crypto 5.1.2 through the core's exact pin; swift-asn1 stays 1.7.3.
+- Apple Watch: a workspace list the iPhone cannot read keeps the Watch's last snapshot instead
+  of sending "no workspace" (#158, fixes #152).
+- Call detail: no Show transcript for a call the service reports has none
+  (`hasTranscript: false`); a missing field keeps the button (#160, fixes #159).
+- Notification service extension: its delivery bookkeeping moves to `App/NotifyShared` with
+  `MessageAlertDeliveryTests`; behaviour is the same (#183).
+- Release builds (#141, #150) are built with `Reproducible.xcconfig`, which turns off Objective-C selector
+  stubs (`-fno-objc-msgsend-selector-stubs`) for every target, LiveKit's included. The
+  signed release archive and CI's `repeatable` job pass the same file; the job builds twice
+  unsigned and compares those builds, not the signed archive. With stubs, the linker ordered
+  LiveKit's seven selector references differently from one link to the next.
+- Sentry is linked as its dynamic XCFramework (`Sentry-Dynamic`, still prebuilt) instead of
+  the static one, so two clean builds of the same commit are byte for byte identical; the
+  static product's embedded framework held a stub linked in a random temporary directory.
+  CI's `repeatable` job now blocks.
+- Crash reporting runs on Sentry 9.36.1, from 9.30.1 in 3.4.0 (#184).
+
+## [3.4.1] - 2026-12-10
+
+Small fixes for signing in, calls and the Apple Watch app.
+
+- Signing in again while the app refreshes your session no longer loses the new sign-in. If a request was running at that moment, the app asks you to try again.
+- A call's details no longer show a Show transcript button for a call that has no transcript.
+- When your iPhone cannot read your workspaces, the Apple Watch app keeps showing what it last received instead of saying you have no workspace.
+- In French, the last setup step says « 0 vérification restante » in the singular.
+- Smaller fixes: leaving a meeting room while it is still connecting stops the join, a carrier credential is hidden as you type it, a call's Live Activity no longer shows an old transcript line, and signing out removes a finished call's Live Activity.
 
 ## [3.4.0] - 2026-11-15
 

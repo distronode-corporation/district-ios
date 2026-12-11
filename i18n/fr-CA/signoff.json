@@ -1,7 +1,7 @@
 {
-  "signed_off_by": "Sean Dean, by approving this file's pull request, 2026-11-15. The 367 French strings changed since v3.3.0 were reviewed by an AI agent and 24 were corrected.",
-  "release": "v3.4.0",
-  "commit": "b61ad1f34317174d41b159afdb2ae0ee05d11a6a",
+  "signed_off_by": "Sean Dean, by approving the 3.4.1 release pull request",
+  "release": "v3.4.1",
+  "commit": "a014ca579be2e239dc5bafbd680605d3255dcbb7",
   "catalogs": [
     {
       "path": "l10n/appintents.toml",
@@ -17,7 +17,7 @@
     },
     {
       "path": "l10n/ios.toml",
-      "sha256": "283754f423301ba9ecf92a03ab78785c2cbf36e2a4b887bac4a2faf3f9096dce"
+      "sha256": "57c1a21d40996de40842b6fa0eef60877781dea451f2d47a0c2e22677a8aa99f"
     },
     {
       "path": "l10n/notificationservice-infoplist.toml",
