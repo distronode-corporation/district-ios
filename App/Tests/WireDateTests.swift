@@ -1,4 +1,5 @@
 @testable import DistrictAI
+import DistrictL10n
 import Foundation
 import XCTest
 
@@ -28,6 +29,32 @@ final class WireDateTests: XCTestCase {
         XCTAssertEqual(
             toronto,
             WireDate.display("2026-10-04T12:00:00-04:00", in: TimeZone(identifier: "America/Toronto"))
+        )
+    }
+
+    /// ⛔ WITH NO ZONE PASSED, ENGLISH READS THE PROCESS'S DEFAULT ZONE, AS FRENCH DOES (#189).
+    /// The snapshot tests pin `NSTimeZone.default` to Toronto, and the style's autoupdating
+    /// zone did not follow it, so CI's English drawings showed the UTC host's clock. Tokyo is
+    /// pinned here because it is no runner's zone: 16:00Z on Oct 4 is Oct 5 01:00 there.
+    func testEnglishWithNoZoneReadsTheDefaultZone() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let savedZone = NSTimeZone.default
+        let savedLocale = L10nRuntime.locale
+        NSTimeZone.default = tokyo
+        L10nRuntime.locale = .en
+        defer {
+            NSTimeZone.default = savedZone
+            L10nRuntime.locale = savedLocale
+        }
+        let stamp = "2026-10-04T16:00:00Z"
+        XCTAssertEqual(WireDate.display(stamp), WireDate.display(stamp, in: tokyo))
+
+        // The billing date is the same rule, one day later in Tokyo than in UTC.
+        var tokyoDay = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        tokyoDay.timeZone = tokyo
+        XCTAssertEqual(
+            BillingFormat.date(unixSeconds: 1_791_129_600),
+            Date(timeIntervalSince1970: 1_791_129_600).formatted(tokyoDay)
         )
     }
 

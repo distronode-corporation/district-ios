@@ -5,8 +5,15 @@ import Foundation
 /// One API instant, as a person reads it: `Sep 12, 2026 at 2:30 PM`.
 ///
 /// ⚠️ THE STYLE IS A `static let`, NOT BUILT PER ROW. `Date.FormatStyle` is a `Sendable`
-/// value, and its default locale, calendar and zone are the AUTOUPDATING ones, so a
-/// shared instance still follows a device that changes zone or language mid-session.
+/// value, and its default locale and calendar are the AUTOUPDATING ones, so a shared
+/// instance still follows a device that changes language mid-session.
+///
+/// ⛔ THE ZONE IS SET ON EVERY CALL, `TimeZone.current` WHEN NONE IS PASSED, NEVER LEFT AS
+/// THE STYLE'S AUTOUPDATING DEFAULT. The autoupdating zone did not follow a process's
+/// default zone (`NSTimeZone.default`): the snapshot tests pin Toronto, and CI's English
+/// drawings still showed the UTC host's clock (2:30 PM) while French, which already
+/// passed `.current`, showed Toronto's. `.current` is read per call, so a device that
+/// changes zone is still followed.
 ///
 /// ⚠️ FALLS BACK TO THE RAW STRING. An unparseable instant is still true, and a blank
 /// line where a date should be reads as missing data.
@@ -23,9 +30,8 @@ enum WireDate {
         if AppL10n.copyLocale == .frCA {
             return unbroken(L10nFormat.dateTime(date, timezone: (zone ?? .current).identifier))
         }
-        guard let zone else { return date.formatted(style) }
         var zoned = style
-        zoned.timeZone = zone
+        zoned.timeZone = zone ?? .current
         return date.formatted(zoned)
     }
 
