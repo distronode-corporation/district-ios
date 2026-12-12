@@ -530,9 +530,6 @@ jobs:
       - name: DistrictAITests
         env:
           TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshot-failures
-          # TEMPORARY, REVERTED IN THE NEXT COMMIT: re-draw every reference once so the ones
-          # the #189 zone fix and #188 change can be picked out of the artifact.
-          TEST_RUNNER_SNAPSHOT_TESTING_RECORD: all
         run: |
           set -o pipefail
           xcodebuild test-without-building \
