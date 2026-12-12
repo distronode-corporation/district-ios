@@ -34,7 +34,10 @@ final class WatchIntentRunner {
         // during the wait, so the result and the name are those of the workspace the store wrote
         // for, never the one read above.
         guard let written = await store.setAvailable(available) else {
-            return store.snapshot?.availability?.note ?? WatchCopy.availabilityUnreadable
+            // Nothing was sent: said for the state the wait left, as the checks above say it.
+            guard let now = store.snapshot else { return WatchCopy.openIphone }
+            guard now.workspace != nil else { return WatchCopy.noWorkspace }
+            return now.availability?.note ?? WatchCopy.availabilityUnreadable
         }
         let current = store.snapshot?.workspace
         let name = current?.id == written ? current?.name ?? workspace.name : workspace.name

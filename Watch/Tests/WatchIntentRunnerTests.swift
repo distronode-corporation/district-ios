@@ -64,6 +64,33 @@ final class WatchIntentRunnerTests: XCTestCase {
         XCTAssertEqual(rig.link.sent, [])
     }
 
+    /// Signed out, or left with no workspace, during the wait: said as the checks before it say it.
+    func testASignOutOrNoWorkspaceDuringTheWaitIsSaidAsSuch() async {
+        let signedOut = IntentRig(answer: .reply(.success))
+        signedOut.link.onFirstReachabilityRead = { [store = signedOut.store] in
+            store.apply(.snapshot(.signedOut(at: Date(timeIntervalSince1970: 1_800_000_000), language: "en")))
+        }
+        let signedOutSaid = await signedOut.runner.setAvailability(true)
+        XCTAssertEqual(signedOutSaid, WatchCopy.openIphone)
+
+        let unscoped = IntentRig(answer: .reply(.success))
+        var none = WatchStoreTests.snapshot()
+        none.workspace = nil
+        none.availability = nil
+        unscoped.link.onFirstReachabilityRead = { [store = unscoped.store, none] in store.apply(.snapshot(none)) }
+        let unscopedSaid = await unscoped.runner.setAvailability(true)
+        XCTAssertEqual(unscopedSaid, WatchCopy.noWorkspace)
+
+        let unknown = IntentRig(answer: .reply(.success))
+        var unread = WatchStoreTests.snapshot()
+        unread.availability = nil
+        unknown.link.onFirstReachabilityRead = { [store = unknown.store, unread] in store.apply(.snapshot(unread)) }
+        let unknownSaid = await unknown.runner.setAvailability(true)
+        XCTAssertEqual(unknownSaid, WatchCopy.availabilityUnreadable)
+
+        XCTAssertEqual(signedOut.link.sent + unscoped.link.sent + unknown.link.sent, [])
+    }
+
     func testARefusalIsThePhonesSentence() async {
         let rig = IntentRig(answer: .reply(.failure("You are a viewer.")))
 
