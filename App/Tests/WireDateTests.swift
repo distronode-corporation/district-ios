@@ -1,4 +1,5 @@
 @testable import DistrictAI
+import DistrictL10n
 import Foundation
 import XCTest
 
@@ -28,6 +29,33 @@ final class WireDateTests: XCTestCase {
         XCTAssertEqual(
             toronto,
             WireDate.display("2026-10-04T12:00:00-04:00", in: TimeZone(identifier: "America/Toronto"))
+        )
+    }
+
+    /// ⛔ WITH NO ZONE PASSED, A DATE READS THE SYSTEM ZONE THE SNAPSHOT HARNESS PINS (#189), in
+    /// English and in French. Pinning only `NSTimeZone.default` left both in the runner's UTC.
+    /// Tokyo because it is no runner's zone: 16:00Z on Oct 4 is Oct 5 01:00 there.
+    func testWithNoZoneADateReadsThePinnedSystemZone() throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let saved = SystemTimeZonePin.pin("Asia/Tokyo")
+        let savedLocale = L10nRuntime.locale
+        defer {
+            SystemTimeZonePin.restore(saved)
+            L10nRuntime.locale = savedLocale
+        }
+        let stamp = "2026-10-04T16:00:00Z"
+        for locale in [L10nLocale.en, .frCA] {
+            L10nRuntime.locale = locale
+            XCTAssertEqual(WireDate.display(stamp), WireDate.display(stamp, in: tokyo), "\(locale)")
+        }
+
+        // The billing date, one day later in Tokyo than in UTC.
+        L10nRuntime.locale = .en
+        var tokyoDay = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        tokyoDay.timeZone = tokyo
+        XCTAssertEqual(
+            BillingFormat.date(unixSeconds: 1_791_129_600),
+            Date(timeIntervalSince1970: 1_791_129_600).formatted(tokyoDay)
         )
     }
 

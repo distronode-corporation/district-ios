@@ -25,7 +25,9 @@ import XCTest
 /// nor the order the tests run in. 1x keeps every word legible and each image small in git.
 ///
 /// ⚠️ THE TIME ZONE IS FIXED (Toronto, the service's own) so an absolute time draws the same on
-/// every runner, and animations are off so nothing is drawn halfway.
+/// every runner, and animations are off so nothing is drawn halfway. ⛔ IT IS THE SYSTEM ZONE
+/// THAT IS PINNED (``SystemTimeZonePin``), not only `NSTimeZone.default`, which no date on
+/// screen reads (#189).
 @MainActor
 class ScreenSnapshotTestCase: XCTestCase {
     /// The sizes every screen is drawn at: an iPhone 13 in portrait and an iPad Pro 11 in landscape.
@@ -53,19 +55,18 @@ class ScreenSnapshotTestCase: XCTestCase {
         baseURL: nil
     )
 
-    /// The process's default time zone before this test pinned it, put back in ``tearDown()``.
-    private var savedTimeZone: TimeZone?
+    /// The process's time zone before this test pinned it, put back in ``tearDown()``.
+    private var savedTimeZone: SystemTimeZonePin.Saved?
 
     override func setUp() async throws {
         try await super.setUp()
-        savedTimeZone = NSTimeZone.default
-        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/Toronto"))
+        savedTimeZone = SystemTimeZonePin.pin("America/Toronto")
         UIView.setAnimationsEnabled(false)
     }
 
     override func tearDown() async throws {
         if let savedTimeZone {
-            NSTimeZone.default = savedTimeZone
+            SystemTimeZonePin.restore(savedTimeZone)
         }
         L10nRuntime.locale = .en
         UITestSession.inProcess = nil

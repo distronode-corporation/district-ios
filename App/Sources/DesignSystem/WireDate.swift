@@ -5,8 +5,14 @@ import Foundation
 /// One API instant, as a person reads it: `Sep 12, 2026 at 2:30 PM`.
 ///
 /// ⚠️ THE STYLE IS A `static let`, NOT BUILT PER ROW. `Date.FormatStyle` is a `Sendable`
-/// value, and its default locale, calendar and zone are the AUTOUPDATING ones, so a
-/// shared instance still follows a device that changes zone or language mid-session.
+/// value, and its default locale and calendar are the AUTOUPDATING ones, so a shared
+/// instance still follows a device that changes language mid-session.
+///
+/// ⚠️ THE ZONE IS SET ON EVERY CALL, `TimeZone.current` WHEN NONE IS PASSED, as the French
+/// path already did, rather than left as the style's autoupdating zone. Both are the device's
+/// zone, and a fixed one read per call is the zone the process reports at that moment, which
+/// is what a test that pins the system zone (`SystemTimeZonePin` in the tests) relies on. A
+/// device that changes zone is still followed.
 ///
 /// ⚠️ FALLS BACK TO THE RAW STRING. An unparseable instant is still true, and a blank
 /// line where a date should be reads as missing data.
@@ -23,9 +29,8 @@ enum WireDate {
         if AppL10n.copyLocale == .frCA {
             return unbroken(L10nFormat.dateTime(date, timezone: (zone ?? .current).identifier))
         }
-        guard let zone else { return date.formatted(style) }
         var zoned = style
-        zoned.timeZone = zone
+        zoned.timeZone = zone ?? .current
         return date.formatted(zoned)
     }
 
