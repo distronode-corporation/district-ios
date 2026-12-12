@@ -24,6 +24,46 @@ final class WatchIntentRunnerTests: XCTestCase {
         XCTAssertEqual(on, "Calls in Plomberie Desrosiers now ring your phone.")
     }
 
+    /// ⛔ THE ANSWER IS ABOUT THE WRITE THAT WAS SENT: the phone switches workspace while the
+    /// intent waits for it, so the write and the sentence are the new workspace's.
+    func testAWorkspaceSwitchDuringTheWaitIsAnsweredForTheWorkspaceWritten() async {
+        let rig = IntentRig(answer: .reply(.failure("Refused in Toitures Gagnon.")))
+        var other = WatchStoreTests.snapshot()
+        other.workspace = .init(id: "ws_2", name: "Toitures Gagnon")
+        other.availability = .init(workspaceId: "ws_2", available: false, canToggle: true, note: nil)
+        rig.link.onFirstReachabilityRead = { [store = rig.store, other] in store.apply(.snapshot(other)) }
+
+        let refused = await rig.runner.setAvailability(true)
+
+        XCTAssertEqual(rig.link.sent, [.setAvailability(workspaceId: "ws_2", available: true)])
+        XCTAssertEqual(refused, "Refused in Toitures Gagnon.")
+    }
+
+    func testASwitchDuringTheWaitNamesTheNewWorkspace() async {
+        let rig = IntentRig(answer: .reply(.success))
+        var other = WatchStoreTests.snapshot()
+        other.workspace = .init(id: "ws_2", name: "Toitures Gagnon")
+        other.availability = .init(workspaceId: "ws_2", available: false, canToggle: true, note: nil)
+        rig.link.onFirstReachabilityRead = { [store = rig.store, other] in store.apply(.snapshot(other)) }
+
+        let said = await rig.runner.setAvailability(true)
+
+        XCTAssertEqual(said, "Calls in Toitures Gagnon now ring your phone.")
+    }
+
+    /// The switch went away during the wait (a viewer now): nothing is sent, and the reason is said.
+    func testASwitchThatWentAwayDuringTheWaitSendsNothing() async {
+        let rig = IntentRig(answer: .reply(.success))
+        var viewer = WatchStoreTests.snapshot()
+        viewer.availability = .init(workspaceId: "ws_1", available: false, canToggle: false, note: "A viewer.")
+        rig.link.onFirstReachabilityRead = { [store = rig.store, viewer] in store.apply(.snapshot(viewer)) }
+
+        let said = await rig.runner.setAvailability(true)
+
+        XCTAssertEqual(said, "A viewer.")
+        XCTAssertEqual(rig.link.sent, [])
+    }
+
     func testARefusalIsThePhonesSentence() async {
         let rig = IntentRig(answer: .reply(.failure("You are a viewer.")))
 
@@ -121,12 +161,22 @@ final class WatchIntentRunnerTests: XCTestCase {
 
 @MainActor
 private final class IntentPhoneLink: PhoneLinking {
-    let isReachable: Bool
+    private let reachable: Bool
     let answer: PhoneAnswer
     private(set) var sent: [WatchAction] = []
+    /// Runs once, at the first reachability read: the intent's wait for the phone.
+    var onFirstReachabilityRead: (@MainActor () -> Void)?
+
+    var isReachable: Bool {
+        if let hook = onFirstReachabilityRead {
+            onFirstReachabilityRead = nil
+            hook()
+        }
+        return reachable
+    }
 
     init(reachable: Bool, answer: PhoneAnswer) {
-        isReachable = reachable
+        self.reachable = reachable
         self.answer = answer
     }
 

@@ -30,11 +30,17 @@ final class WatchIntentRunner {
         // ⛔ A REASON IS SAID, NOT WRITTEN AGAINST: the server would refuse it.
         guard availability.canToggle else { return availability.note ?? WatchCopy.availabilityUnreadable }
         await waitForPhone()
-        await store.setAvailable(available)
-        switch store.writes[WriteKey.availability(availability.workspaceId)] {
+        // ⛔ THE ANSWER IS ABOUT THE WRITE THAT WAS SENT. The phone may have switched workspace
+        // during the wait, so the result and the name are those of the workspace the store wrote
+        // for, never the one read above.
+        guard let written = await store.setAvailable(available) else {
+            return store.snapshot?.availability?.note ?? WatchCopy.availabilityUnreadable
+        }
+        let current = store.snapshot?.workspace
+        let name = current?.id == written ? current?.name ?? workspace.name : workspace.name
+        switch store.writes[WriteKey.availability(written)] {
         case nil, .succeeded:
-            return available ? WatchCopy.intentAvailabilityOn(workspace.name) : WatchCopy
-                .intentAvailabilityOff(workspace.name)
+            return available ? WatchCopy.intentAvailabilityOn(name) : WatchCopy.intentAvailabilityOff(name)
         case let .failed(_, reason):
             return reason
         case .unreachable:

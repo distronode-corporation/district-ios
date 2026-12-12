@@ -334,14 +334,21 @@ final class WatchStore {
     /// The longest whisper, in UTF-16 units, as the server counts.
     static let whisperLimit = 2000
 
-    func setAvailable(_ available: Bool) async {
-        guard let availability = snapshot?.availability, availability.canToggle else { return }
+    /// The workspace the write was for, or nil when nothing was sent (no switch to move).
+    ///
+    /// ⛔ READ HERE, WHEN THE WRITE IS MADE: a caller that read the snapshot earlier (an intent
+    /// that then waited for the phone) may hold another workspace by now, and must ask for this
+    /// one's result, not its own.
+    @discardableResult
+    func setAvailable(_ available: Bool) async -> String? {
+        guard let availability = snapshot?.availability, availability.canToggle else { return nil }
         await perform(
             .setAvailability(workspaceId: availability.workspaceId, available: available),
             key: WriteKey.availability(availability.workspaceId),
             succeeded: nil,
             failureTitle: WatchCopy.availabilityFailed
         )
+        return availability.workspaceId
     }
 
     func reply(_ text: String, to conversation: WatchSnapshot.Conversation) async {

@@ -186,6 +186,9 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
   static product's embedded framework held a stub linked in a random temporary directory.
   CI's `repeatable` job now blocks.
 - Crash reporting runs on Sentry 9.36.1, from 9.30.1 in 3.4.0 (#184).
+
+### Since 3.4.1
+
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
