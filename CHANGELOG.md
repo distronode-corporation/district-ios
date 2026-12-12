@@ -21,7 +21,8 @@ sections below are their English App Store What's New (the French is
 `release-notes/fr-CA/<version>.txt`), which the release lane sends verbatim, so
 these entries move to `## 3.4.1 in detail` and `## 3.4.0 in detail` sections under them after
 the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are under
-"Since 3.4.0" at the end.
+"Since 3.4.0", and changes on main after 3.4.1, for the next version, are under "Since 3.4.1"
+at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 
 ### Known limits
 
