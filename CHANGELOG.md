@@ -21,7 +21,8 @@ sections below are their English App Store What's New (the French is
 `release-notes/fr-CA/<version>.txt`), which the release lane sends verbatim, so
 these entries move to `## 3.4.1 in detail` and `## 3.4.0 in detail` sections under them after
 the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are under
-"Since 3.4.0" at the end.
+"Since 3.4.0", and changes on main after 3.4.1, for the next version, are under "Since 3.4.1"
+at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 
 ### Known limits
 
@@ -186,6 +187,17 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
   static product's embedded framework held a stub linked in a random temporary directory.
   CI's `repeatable` job now blocks.
 - Crash reporting runs on Sentry 9.36.1, from 9.30.1 in 3.4.0 (#184).
+
+### Since 3.4.1
+
+- LiveKit `exactVersion` 2.21.0 (from 2.17.0), the same pin as district-macos (#179). It brings
+  WebRTC 150.7871.10 and moves LiveKit's FFI binary to `livekit-ffi-xcframework` 0.13.4. The API
+  this app calls is unchanged; the room now opens one peer connection by default (falling back
+  to two), reconnects sooner after a network loss, and fixes data messages lost at join.
+- Rooms and HQ by voice pass LiveKit's `encryptionOptions` instead of the deprecated
+  `e2eeOptions` (#149), as district-macos does. Media is encrypted as before (the same shared
+  key, AES-GCM); data-channel packets this app sends are now encrypted too, and it sends none.
+  Packets and text streams that arrive unencrypted are still delivered.
 
 ## [3.4.1] - 2026-12-10
 
