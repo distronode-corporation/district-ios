@@ -72,6 +72,11 @@ protocol HQVoiceEngine: AnyObject {
 /// ``RoomEngine`` does; the session joins only a credential that
 /// ``HQVoiceTokenResponse/isJoinable`` passed.
 ///
+/// ⚠️ `encryptionOptions`, NOT THE DEPRECATED `e2eeOptions` (#149): the same shared-key
+/// provider and AES-GCM media frames as before, and data-channel packets this side sends
+/// are encrypted too (it sends none). A packet or text stream the agent sends unencrypted
+/// is still delivered: LiveKit decrypts only a packet that arrives encrypted.
+///
 /// ⛔ IT PUBLISHES THE MICROPHONE AND NO DATA, and the microphone is OFF at the join: the
 /// session decides when it opens (``HQMicMode``).
 @MainActor
@@ -88,7 +93,8 @@ final class LiveKitHQVoiceEngine: HQVoiceEngine {
         let bridge = HQVoiceRoomBridge(continuation: continuation)
         self.bridge = bridge
         let provider = BaseKeyProvider(isSharedKey: true, sharedKey: e2eeKey)
-        room = Room(delegate: bridge, roomOptions: RoomOptions(e2eeOptions: E2EEOptions(keyProvider: provider)))
+        let options = RoomOptions(encryptionOptions: EncryptionOptions(keyProvider: provider))
+        room = Room(delegate: bridge, roomOptions: options)
         bridge.room = room
     }
 
