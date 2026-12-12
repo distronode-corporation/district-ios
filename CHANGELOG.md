@@ -202,6 +202,10 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
 - Tests: the Account screen and iPad Voice references are re-recorded with the current version
   and copy (fixes #191); the question editor and the phone's tab shell are drawn as images
   (#161).
+- LiveKit `exactVersion` 2.21.0 (from 2.17.0), the same pin as district-macos (#179). It brings
+  WebRTC 150.7871.10 and moves LiveKit's FFI binary to `livekit-ffi-xcframework` 0.13.4. The API
+  this app calls is unchanged; the room now opens one peer connection by default (falling back
+  to two), reconnects sooner after a network loss, and fixes data messages lost at join.
 
 ## [3.4.1] - 2026-12-10
 
