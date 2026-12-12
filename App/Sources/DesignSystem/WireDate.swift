@@ -8,12 +8,11 @@ import Foundation
 /// value, and its default locale and calendar are the AUTOUPDATING ones, so a shared
 /// instance still follows a device that changes language mid-session.
 ///
-/// ⛔ THE ZONE IS SET ON EVERY CALL, `TimeZone.current` WHEN NONE IS PASSED, NEVER LEFT AS
-/// THE STYLE'S AUTOUPDATING DEFAULT. The autoupdating zone did not follow a process's
-/// default zone (`NSTimeZone.default`): the snapshot tests pin Toronto, and CI's English
-/// drawings still showed the UTC host's clock (2:30 PM) while French, which already
-/// passed `.current`, showed Toronto's. `.current` is read per call, so a device that
-/// changes zone is still followed.
+/// ⚠️ THE ZONE IS SET ON EVERY CALL, `TimeZone.current` WHEN NONE IS PASSED, as the French
+/// path already did, rather than left as the style's autoupdating zone. Both are the device's
+/// zone, and a fixed one read per call is the zone the process reports at that moment, which
+/// is what a test that pins the system zone (`SystemTimeZonePin` in the tests) relies on. A
+/// device that changes zone is still followed.
 ///
 /// ⚠️ FALLS BACK TO THE RAW STRING. An unparseable instant is still true, and a blank
 /// line where a date should be reads as missing data.

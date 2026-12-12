@@ -35,8 +35,7 @@ enum BillingFormat {
         if L10nRuntime.locale == .frCA {
             return L10nFormat.date(moment, timezone: TimeZone.current.identifier)
         }
-        // ⛔ THE ZONE IS `TimeZone.current`, AS FRENCH'S IS, NOT THE STYLE'S AUTOUPDATING
-        // DEFAULT, which does not follow a pinned default zone (see ``WireDate``).
+        // ⚠️ THE ZONE IS `TimeZone.current`, AS FRENCH'S IS, read per call (see ``WireDate``).
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
         style.timeZone = .current
         return moment.formatted(style)

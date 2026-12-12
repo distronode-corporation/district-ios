@@ -32,24 +32,25 @@ final class WireDateTests: XCTestCase {
         )
     }
 
-    /// ⛔ WITH NO ZONE PASSED, ENGLISH READS THE PROCESS'S DEFAULT ZONE, AS FRENCH DOES (#189).
-    /// The snapshot tests pin `NSTimeZone.default` to Toronto, and the style's autoupdating
-    /// zone did not follow it, so CI's English drawings showed the UTC host's clock. Tokyo is
-    /// pinned here because it is no runner's zone: 16:00Z on Oct 4 is Oct 5 01:00 there.
-    func testEnglishWithNoZoneReadsTheDefaultZone() throws {
+    /// ⛔ WITH NO ZONE PASSED, A DATE READS THE SYSTEM ZONE THE SNAPSHOT HARNESS PINS (#189), in
+    /// English and in French. Pinning only `NSTimeZone.default` left both in the runner's UTC.
+    /// Tokyo because it is no runner's zone: 16:00Z on Oct 4 is Oct 5 01:00 there.
+    func testWithNoZoneADateReadsThePinnedSystemZone() throws {
         let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
-        let savedZone = NSTimeZone.default
+        let saved = SystemTimeZonePin.pin("Asia/Tokyo")
         let savedLocale = L10nRuntime.locale
-        NSTimeZone.default = tokyo
-        L10nRuntime.locale = .en
         defer {
-            NSTimeZone.default = savedZone
+            SystemTimeZonePin.restore(saved)
             L10nRuntime.locale = savedLocale
         }
         let stamp = "2026-10-04T16:00:00Z"
-        XCTAssertEqual(WireDate.display(stamp), WireDate.display(stamp, in: tokyo))
+        for locale in [L10nLocale.en, .frCA] {
+            L10nRuntime.locale = locale
+            XCTAssertEqual(WireDate.display(stamp), WireDate.display(stamp, in: tokyo), "\(locale)")
+        }
 
-        // The billing date is the same rule, one day later in Tokyo than in UTC.
+        // The billing date, one day later in Tokyo than in UTC.
+        L10nRuntime.locale = .en
         var tokyoDay = Date.FormatStyle(date: .abbreviated, time: .omitted)
         tokyoDay.timeZone = tokyo
         XCTAssertEqual(
