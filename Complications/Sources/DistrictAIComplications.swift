@@ -22,14 +22,9 @@ struct ComplicationEntry: TimelineEntry {
 struct ComplicationProvider: TimelineProvider {
     let kind: String
 
-    /// ⚠️ THE FACE EDITOR'S SAMPLE, SO IT IS MADE UP: never a real count or name.
+    /// The face editor's sample (``ComplicationState/placeholder``), made up.
     func placeholder(in _: Context) -> ComplicationEntry {
-        ComplicationEntry(
-            date: .now,
-            state: ComplicationState(
-                signedIn: true, workspaceName: "District", available: true, language: nil, unreadCount: 2
-            )
-        )
+        ComplicationEntry(date: .now, state: .placeholder)
     }
 
     func getSnapshot(in _: Context, completion: @escaping (ComplicationEntry) -> Void) {
@@ -40,17 +35,15 @@ struct ComplicationProvider: TimelineProvider {
         completion(Timeline(entries: [current()], policy: .never))
     }
 
+    /// ⚠️ THE READING IS ``ComplicationState/reading(kind:from:at:)``, where the watch tests can
+    /// reach it; this only hands it to WidgetKit.
     private func current() -> ComplicationEntry {
-        let state = ComplicationState.load(from: ComplicationState.defaults)
-        // ⚠️ THE PHONE'S LANGUAGE, AS THE WATCH APP LAST HEARD IT. The widget has no
-        // session of its own.
-        WatchL10n.phoneLanguage = state.language
         let now = Date.now
-        let relevance = state.relevance(forKind: kind, at: now)
+        let reading = ComplicationState.reading(kind: kind, from: ComplicationState.defaults, at: now)
         return ComplicationEntry(
             date: now,
-            state: state,
-            relevance: TimelineEntryRelevance(score: relevance.score, duration: relevance.duration)
+            state: reading.state,
+            relevance: TimelineEntryRelevance(score: reading.relevance.score, duration: reading.relevance.duration)
         )
     }
 }

@@ -2,47 +2,11 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// What every view of the activity reads, decided once from the context.
-///
-/// ⛔ NOTHING HERE IS LOGGED: a caller's name and a line of the conversation (decided
-/// 2026-10-25).
-struct CallActivityContent {
-    let phase: DistrictCallActivityPhase
-    let caller: String
-    let startedAt: Date?
-    let endedAt: Date?
-    let line: String?
-    let speaker: String?
-    let stale: Bool
-
+extension CallActivityContent {
+    /// The content of the activity this context draws. ⚠️ What it says is decided in
+    /// `App/LiveActivity/CallActivityContent.swift`, where the app's tests read it.
     init(_ context: ActivityViewContext<DistrictCallActivityAttributes>) {
-        let state = context.state
-        phase = state.phase
-        // ⚠️ A NAME THE STATE CARRIES WINS: it was resolved after the start.
-        let name = [state.callerName, context.attributes.callerName]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
-        caller = name ?? WidgetCopy.noCallerId
-        startedAt = DistrictCallActivityTime.date(state.startedAt)
-        endedAt = DistrictCallActivityTime.date(state.endedAt)
-        line = state.latestLine.flatMap(DistrictCallActivityLine.clip)
-        speaker = switch state.latestSpeaker {
-        case .caller: WidgetCopy.speakerCaller
-        case .assistant: WidgetCopy.speakerAssistant
-        case nil: nil
-        }
-        stale = context.isStale
-    }
-
-    var status: String {
-        switch phase {
-        case .ringing: WidgetCopy.phaseRinging
-        case .aiAnswering: WidgetCopy.phaseAiAnswering
-        case .declined: WidgetCopy.phaseDeclined
-        case .messageTaken: WidgetCopy.phaseMessageTaken
-        case .transferred: WidgetCopy.phaseTransferred
-        case .ended: WidgetCopy.phaseEnded
-        }
+        self.init(attributes: context.attributes, state: context.state, stale: context.isStale)
     }
 }
 
@@ -71,7 +35,7 @@ struct CallActivityBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                CallActivityGlyph(phase: call.phase)
+                CallActivityGlyph(call: call)
                 Text(call.caller)
                     .font(.headline)
                     .lineLimit(1)
@@ -93,12 +57,12 @@ struct CallActivitySmall: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                CallActivityGlyph(phase: call.phase)
+                CallActivityGlyph(call: call)
                 Text(call.caller)
                     .font(.headline)
                     .lineLimit(1)
             }
-            Text(call.line ?? call.status)
+            Text(call.smallLine)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -119,7 +83,7 @@ struct CallActivityDetail: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if let line = call.line {
-                Text(Self.attributed(speaker: call.speaker, line: line))
+                Text(CallActivityContent.attributed(speaker: call.speaker, line: line))
                     .font(.callout)
                     .lineLimit(lineLimit)
             }
@@ -130,15 +94,6 @@ struct CallActivityDetail: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// "Caller · line", the speaker in bold. ⚠️ Plain strings, never a localization key: the
-    /// line is the caller's own words.
-    static func attributed(speaker: String?, line: String) -> AttributedString {
-        guard let speaker else { return AttributedString(line) }
-        var head = AttributedString(speaker)
-        head.inlinePresentationIntent = .stronglyEmphasized
-        return head + AttributedString(" · " + line)
     }
 }
 
@@ -154,46 +109,29 @@ struct CallActivityClock: View {
     var compact = false
 
     var body: some View {
-        if call.phase.isOver {
-            if let endedAt = call.endedAt {
-                Text(endedAt.formatted(compact ? Self.compactEnd : Self.end))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        } else if let startedAt = call.startedAt {
+        switch call.clock(compact: compact) {
+        case .none:
+            EmptyView()
+        case let .ended(time):
+            Text(time)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        case let .running(startedAt):
             Text(timerInterval: startedAt ... Date.distantFuture, countsDown: false)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: compact ? 44 : nil)
         }
     }
-
-    private static var end: Date.FormatStyle {
-        Date.FormatStyle(date: .omitted, time: .shortened, locale: WidgetL10n.locale)
-    }
-
-    /// Hour and minute, no day period: `12:53` / `13 h 19`.
-    private static var compactEnd: Date.FormatStyle {
-        Date.FormatStyle(locale: WidgetL10n.locale).hour(.defaultDigits(amPM: .omitted)).minute()
-    }
 }
 
-/// One symbol per phase, so the Dynamic Island's smallest forms still say something.
+/// One symbol per phase (``CallActivityContent/symbol``), so the Dynamic Island's smallest
+/// forms still say something.
 struct CallActivityGlyph: View {
-    let phase: DistrictCallActivityPhase
+    let call: CallActivityContent
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(systemName: call.symbol)
             .foregroundStyle(Color.accentColor)
             .accessibilityHidden(true)
-    }
-
-    private var symbol: String {
-        switch phase {
-        case .ringing: "phone.arrow.down.left"
-        case .aiAnswering: "waveform"
-        case .declined, .messageTaken: "text.bubble"
-        case .transferred: "arrow.triangle.branch"
-        case .ended: "phone.down"
-        }
     }
 }

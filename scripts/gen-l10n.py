@@ -37,9 +37,12 @@ monorepo's `i18n/tools/`, see `tools/l10n/SOURCE.toml`) do the writing.
   named message title and its display name. No Swift: the extension reads its own table.
 - `l10n/widgets.toml` and `l10n/widgets-infoplist.toml`: the widget extension
   (`DistrictAIWidgets`, the call's Live Activity). The first becomes
-  `Widgets/Sources/L10n/Generated/Copy.swift` (`extension WidgetCopy`, reading
+  `Widgets/Sources/L10n/Generated/WidgetCopy.swift` (`extension WidgetCopy`, reading
   `WidgetL10n.copyLocale`) and both become its tables in `Widgets/Localization`, for the
-  archive's French rule.
+  archive's French rule. ⚠️ The app compiles `Widgets/Sources/L10n` too, so its tests can
+  read the widgets' words (#155): hence a file name and a completeness flag
+  (`complete_name`) of its own, since one target cannot hold two `Copy.swift` files or two
+  `FR_COMPLETE` constants.
 
 ⛔ THE TWO LANGUAGES' TABLES LIVE APART. `en.lproj` sits in `App/Resources/` and
 `fr-CA.lproj` in `App/Localization/`; project.yml takes both into every build since 3.0.
@@ -108,12 +111,13 @@ NSE_LPROJ = {
 
 # The widget extension (Widgets/, the call's Live Activity): accessors and both tables.
 WIDGET_CATALOGS = ["l10n/widgets.toml"]
-WIDGET_SWIFT = "Widgets/Sources/L10n/Generated/Copy.swift"
+WIDGET_SWIFT = "Widgets/Sources/L10n/Generated/WidgetCopy.swift"
 WIDGET_SWIFT_OPTS = [
     "--opt", "extension=true",
     "--opt", "runtime=external",
     "--opt", "access=internal",
     "--opt", "locale_expr=WidgetL10n.copyLocale",
+    "--opt", "complete_name=WIDGET_FR_COMPLETE",
 ]
 WIDGET_TABLES = {"l10n/widgets.toml": "Localizable", "l10n/widgets-infoplist.toml": "InfoPlist"}
 WIDGET_LPROJ = {

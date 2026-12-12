@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 /// The availability complication, in each accessory family. Compiled into the widget and,
-/// for the debug preview screen only, into the watch app.
+/// for the debug preview screen only, into the watch app. ⚠️ What it says is decided in
+/// `ComplicationText.swift`, where the watch tests read it; this only draws it.
 ///
 /// ⛔ AVAILABILITY ONLY: the unread count is its own, opt-in complication
 /// (``UnreadComplicationView``). See ``ComplicationState``.
@@ -15,58 +16,33 @@ struct ComplicationView: View {
         case .accessoryRectangular:
             rectangular
         case .accessoryInline:
-            Text(inline)
+            Text(state.availabilityInline)
         default:
             circular
         }
     }
 
-    private var symbol: String {
-        guard state.signedIn, let available = state.available else { return "phone.badge.questionmark" }
-        return available ? "phone.fill" : "phone.down.fill"
-    }
-
-    /// One word for the state, with no workspace.
-    private var word: String {
-        guard state.signedIn else { return WatchCopy.signedOut }
-        guard let available = state.available else { return WatchCopy.openIphone }
-        return available ? WatchCopy.available : WatchCopy.notAvailable
-    }
-
-    /// The rectangular family's one-line headline: ``word``, except that the full "Open
-    /// District AI on your iPhone" cannot fit one line there, so it takes the short form.
-    static func headline(for state: ComplicationState) -> String {
-        guard state.signedIn else { return WatchCopy.signedOut }
-        guard let available = state.available else { return WatchCopy.openIphoneShort }
-        return available ? WatchCopy.available : WatchCopy.notAvailable
-    }
-
-    private var inline: String {
-        guard state.signedIn, let available = state.available, let name = state.workspaceName else { return word }
-        return available ? WatchCopy.availableIn(name) : WatchCopy.notAvailableIn(name)
-    }
-
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
-            Image(systemName: symbol)
+            Image(systemName: state.availabilitySymbol)
                 .font(.title3)
                 .widgetAccentable()
         }
-        .accessibilityLabel(inline)
+        .accessibilityLabel(state.availabilityInline)
     }
 
     private var rectangular: some View {
         HStack(alignment: .center, spacing: 6) {
-            Image(systemName: symbol)
+            Image(systemName: state.availabilitySymbol)
                 .font(.title3)
                 .widgetAccentable()
             VStack(alignment: .leading, spacing: 0) {
-                Text(Self.headline(for: state))
+                Text(state.availabilityHeadline)
                     .font(.headline)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if state.signedIn, let name = state.workspaceName {
+                if let name = state.availabilitySubtitle {
                     Text(name)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -92,7 +68,7 @@ struct UnreadComplicationView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            Text(Self.inline(for: state))
+            Text(state.unreadInline)
                 .privacySensitive()
         case .accessoryCorner:
             corner
@@ -101,35 +77,17 @@ struct UnreadComplicationView: View {
         }
     }
 
-    /// The count to draw, or nil when there is none to show (signed out, or unknown).
-    static func count(for state: ComplicationState) -> Int? {
-        guard state.signedIn else { return nil }
-        return state.unreadCount
-    }
-
-    /// ⚠️ TWO DIGITS AT MOST: a circular complication has room for no more.
-    static func badge(_ count: Int) -> String {
-        count > 99 ? "99+" : String(count)
-    }
-
-    /// The inline family's line, and the spoken label of the other two.
-    static func inline(for state: ComplicationState) -> String {
-        guard state.signedIn else { return WatchCopy.signedOut }
-        guard let count = state.unreadCount else { return WatchCopy.openIphoneShort }
-        return WatchCopy.unreadMessages(count)
-    }
-
     private static let symbol = "envelope.fill"
 
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
-            if let count = Self.count(for: state) {
+            if let count = state.shownUnreadCount {
                 VStack(spacing: 0) {
                     Image(systemName: Self.symbol)
                         .font(.caption2)
                         .widgetAccentable()
-                    Text(Self.badge(count))
+                    Text(ComplicationState.unreadBadge(count))
                         .font(.title3.bold())
                         .minimumScaleFactor(0.6)
                         .privacySensitive()
@@ -141,13 +99,13 @@ struct UnreadComplicationView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.inline(for: state))
+        .accessibilityLabel(state.unreadInline)
     }
 
     private var corner: some View {
         Group {
-            if let count = Self.count(for: state) {
-                Text(Self.badge(count))
+            if let count = state.shownUnreadCount {
+                Text(ComplicationState.unreadBadge(count))
                     .font(.title2.bold())
                     .minimumScaleFactor(0.6)
                     .privacySensitive()
@@ -159,6 +117,6 @@ struct UnreadComplicationView: View {
         .widgetAccentable()
         .widgetLabel(WatchCopy.unread)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.inline(for: state))
+        .accessibilityLabel(state.unreadInline)
     }
 }

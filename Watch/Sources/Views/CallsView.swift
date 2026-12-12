@@ -12,17 +12,17 @@ struct CallsView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             List {
-                if let calls {
-                    if calls.isEmpty {
-                        Text(WatchCopy.noCalls)
-                            .foregroundStyle(.secondary)
-                    }
+                switch WatchList(calls) {
+                case .couldNotLoad:
+                    Text(WatchCopy.couldNotLoad)
+                        .font(.footnote)
+                case .empty:
+                    Text(WatchCopy.noCalls)
+                        .foregroundStyle(.secondary)
+                case let .items(calls):
                     ForEach(calls) { call in
-                        if let workspaceId {
-                            NavigationLink(value: WatchDestination.callCard(
-                                workspaceId: workspaceId,
-                                callId: call.id
-                            )) {
+                        if let destination = CallsRow.destination(of: call, workspaceId: workspaceId) {
+                            NavigationLink(value: destination) {
                                 row(call, at: context.date)
                             }
                         } else {
@@ -33,9 +33,6 @@ struct CallsView: View {
                             }
                         }
                     }
-                } else {
-                    Text(WatchCopy.couldNotLoad)
-                        .font(.footnote)
                 }
             }
         }
@@ -46,7 +43,7 @@ struct CallsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(call.caller)
                 .lineLimit(1)
-            Text("\(call.outcome) · \(store.relativeTime(of: call, at: date))")
+            Text(CallsRow.detail(of: call, relativeTime: store.relativeTime(of: call, at: date)))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -67,10 +64,8 @@ struct CallDetailView: View {
                 Text(call.direction)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                field(WatchCopy.when, call.time)
-                field(WatchCopy.outcome, call.outcome)
-                if let duration = call.duration {
-                    field(WatchCopy.duration, duration)
+                ForEach(call.detailFields, id: \.self) { field in
+                    WatchFieldView(field: field)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,13 +75,18 @@ struct CallDetailView: View {
         }
         .navigationTitle(WatchCopy.calls)
     }
+}
 
-    private func field(_ label: String, _ value: String) -> some View {
+/// A labelled value on a detail screen (``WatchField``).
+struct WatchFieldView: View {
+    let field: WatchField
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(label)
+            Text(field.label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(value)
+            Text(field.value)
                 .font(.footnote)
         }
         .accessibilityElement(children: .combine)

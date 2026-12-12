@@ -41,7 +41,7 @@ enum CallActivityConfiguration {
             let call = CallActivityContent(context)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    CallActivityGlyph(phase: call.phase)
+                    CallActivityGlyph(call: call)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     CallActivityClock(call: call)
@@ -56,12 +56,12 @@ enum CallActivityConfiguration {
                     CallActivityDetail(call: call, lineLimit: 2)
                 }
             } compactLeading: {
-                CallActivityGlyph(phase: call.phase)
+                CallActivityGlyph(call: call)
             } compactTrailing: {
                 CallActivityClock(call: call, compact: true)
                     .font(.caption2.monospacedDigit())
             } minimal: {
-                CallActivityGlyph(phase: call.phase)
+                CallActivityGlyph(call: call)
             }
             .keylineTint(.accentColor)
         }

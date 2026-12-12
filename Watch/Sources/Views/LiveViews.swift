@@ -15,8 +15,12 @@ struct LiveCallView: View {
     private static let bottom = "watch.live.bottom"
     private static let receipt = "watch.live.receipt"
 
+    private var screen: LiveCallScreen {
+        LiveCallScreen(call: call, transcript: store.live.transcript, writes: store.writes)
+    }
+
     private var transcript: WatchLiveTranscript? {
-        store.live.transcript?.call.id == call.id ? store.live.transcript : nil
+        screen.transcript
     }
 
     var body: some View {
@@ -30,7 +34,7 @@ struct LiveCallView: View {
                         .listRowBackground(Color.clear)
                         .id(Self.bottom)
                 }
-                if call.canWhisper, transcript?.phase != .ended {
+                if screen.offersSteering {
                     steering
                 }
             }
@@ -43,8 +47,7 @@ struct LiveCallView: View {
                 guard let receipt else { return }
                 proxy.scrollTo(Self.receipt, anchor: .bottom)
                 // ⛔ AND SAID ALOUD (xhigh review of PR #101, item 11).
-                let text = [receipt.headline, receipt.detail].compactMap(\.self).joined(separator: " ")
-                AccessibilityNotification.Announcement(text).post()
+                AccessibilityNotification.Announcement(receipt.announcement).post()
             }
         }
         .navigationTitle(call.caller)
@@ -54,42 +57,33 @@ struct LiveCallView: View {
 
     @ViewBuilder
     private var status: some View {
-        Label(statusText, systemImage: transcript?.phase == .live ? "waveform" : "phone")
+        Label(screen.statusText, systemImage: screen.statusSymbol)
             .font(.footnote)
-            .foregroundStyle(transcript?.phase == .live ? Color.accentColor : .secondary)
-        if let failure = transcript?.failure {
+            .foregroundStyle(screen.isLive ? Color.accentColor : .secondary)
+        if let failure = screen.failure {
             // ⛔ SAID, NOT IMPLIED: a transcript that stopped moving would read as silence.
             VStack(alignment: .leading, spacing: 2) {
                 Label(failure, systemImage: "exclamationmark.triangle")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.red)
-                if failure == WatchCopy.iphoneNotReachable {
-                    Text(WatchCopy.iphoneNotReachableBody)
+                if let detail = screen.failureDetail {
+                    Text(detail)
                         .font(.caption2)
                 }
             }
             .accessibilityIdentifier("watch.live.failure")
         }
-        if transcript?.complete == false {
+        if screen.showsIncomplete {
             Text(WatchCopy.liveIncomplete)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
     }
 
-    private var statusText: String {
-        switch transcript?.phase ?? .connecting {
-        case .connecting: WatchCopy.liveConnecting
-        case .live: WatchCopy.liveNow
-        case .ended: WatchCopy.liveEnded
-        case .unavailable: WatchCopy.liveUnavailable
-        }
-    }
-
     @ViewBuilder
     private var lines: some View {
         if let transcript {
-            if transcript.lines.isEmpty, transcript.interim == nil, transcript.phase != .unavailable {
+            if screen.showsWaiting {
                 Text(WatchCopy.liveWaiting)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -104,8 +98,8 @@ struct LiveCallView: View {
     }
 
     private var steering: some View {
-        let key = WriteKey.whisper(call.id)
-        let sending = store.writes[key] == .sending
+        let screen = screen
+        let sending = screen.steeringDisabled
         return Section(WatchCopy.steerHeader) {
             // ⚠️ DOUBLE TAP SENDS THE FIRST LINE (watchOS 11): the one a hand that is busy
             // reaches for, and a gesture that cannot be aimed has to mean one thing.
@@ -121,8 +115,8 @@ struct LiveCallView: View {
                     draft = ""
                 }
                 .disabled(sending)
-            WriteStatusRow(store: store, key: key)
-            if let receipt = transcript?.receipt {
+            WriteStatusRow(store: store, key: screen.whisperKey)
+            if let receipt = screen.receipt {
                 ReceiptRow(receipt: receipt)
                     .id(Self.receipt)
             }
@@ -142,7 +136,7 @@ struct ReceiptRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(receipt.headline, systemImage: receipt.applied ? "checkmark.circle" : "exclamationmark.circle")
+            Label(receipt.headline, systemImage: receipt.symbol)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(receipt.applied ? Color.accentColor : .orange)
             if let detail = receipt.detail {
@@ -192,15 +186,8 @@ struct CallCardView: View {
     let seed: WatchSnapshot.Call?
     @State private var handingOff = false
 
-    private var state: WatchCardState? {
-        store.live.cards[callId]
-    }
-
-    private var card: WatchCallCard? {
-        if case let .card(card, _) = state {
-            return card
-        }
-        return nil
+    private var screen: CallCardScreen {
+        CallCardScreen(state: store.live.cards[callId], seed: seed)
     }
 
     var body: some View {
@@ -223,69 +210,63 @@ struct CallCardView: View {
 
     @ViewBuilder
     private var header: some View {
-        if let caller = card?.caller ?? seed?.caller {
+        let screen = screen
+        if let caller = screen.caller {
             Text(caller)
                 .font(.headline)
         }
-        if let direction = seed?.direction {
+        if let direction = screen.direction {
             Text(direction)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-        if let time = card?.time ?? seed?.time {
-            field(WatchCopy.when, time)
-        }
-        if let outcome = card?.outcome ?? seed?.outcome {
-            field(WatchCopy.outcome, outcome)
-        }
-        if let duration = seed?.duration {
-            field(WatchCopy.duration, duration)
+        ForEach(screen.fields, id: \.self) { field in
+            WatchFieldView(field: field)
         }
     }
 
     @ViewBuilder
     private var summary: some View {
-        switch state {
-        case .none, .loading:
+        let screen = screen
+        switch screen.summary {
+        case .loading:
             ProgressView()
-        case let .card(card, asking):
-            if let summary = card.summary {
-                field(WatchCopy.summary, summary)
-            } else if card.summaryPending, asking {
-                HStack {
-                    ProgressView()
-                        .frame(width: 20)
-                    Text(WatchCopy.summaryOnItsWay)
-                        .font(.footnote)
-                }
-                .accessibilityIdentifier("watch.card.pending")
-            } else {
-                Text(card.summaryNote ?? WatchCopy.noSummary)
+        case let .text(summary):
+            WatchFieldView(field: WatchField(label: WatchCopy.summary, value: summary))
+        case .pending:
+            HStack {
+                ProgressView()
+                    .frame(width: 20)
+                Text(WatchCopy.summaryOnItsWay)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
-            if !card.actionItems.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(WatchCopy.actionItems)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    ForEach(card.actionItems, id: \.self) { item in
-                        Text("• \(item)")
-                            .font(.footnote)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        case let .failed(reason):
+            .accessibilityIdentifier("watch.card.pending")
+        case let .note(note):
+            Text(note)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case let .failed(reason, emphasized):
             Label(reason, systemImage: "exclamationmark.triangle")
                 .font(.footnote)
-                .foregroundStyle(seed == nil ? Color.red : Color.secondary)
+                .foregroundStyle(emphasized ? Color.red : Color.secondary)
+        }
+        if !screen.actionItems.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(WatchCopy.actionItems)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                ForEach(screen.actionItems, id: \.self) { item in
+                    Text(item)
+                        .font(.footnote)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
     @ViewBuilder
     private var callBack: some View {
-        if card?.canCallBack == true {
+        if screen.offersCallBack {
             Button(WatchCopy.callBack) { handingOff = true }
                 .accessibilityIdentifier("watch.card.call-back")
                 .primaryActionShortcut()
@@ -295,17 +276,6 @@ struct CallCardView: View {
                     .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func field(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.footnote)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

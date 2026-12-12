@@ -5,18 +5,10 @@ struct WatchRootView: View {
     let store: WatchStore
 
     var body: some View {
-        switch store.phase {
-        case .waiting:
-            MessageScreen(symbol: "iphone", title: nil, message: WatchCopy.waitingForIphone)
-        case .versionMismatch:
-            MessageScreen(
-                symbol: "arrow.down.app",
-                title: WatchCopy.updateIphone,
-                message: WatchCopy.updateIphoneBody
-            )
-        case .signedOut:
-            MessageScreen(symbol: "person.crop.circle", title: WatchCopy.signInOnIphone, message: WatchCopy.signInBody)
-        case let .ready(snapshot):
+        switch WatchRootScreen(phase: store.phase) {
+        case let .notice(notice):
+            MessageScreen(symbol: notice.symbol, title: notice.title, message: notice.message)
+        case let .home(snapshot):
             // ⚠️ THE PATH IS THE STORE'S, so a tapped notification can open a thread.
             NavigationStack(path: Binding(get: { store.path }, set: { store.path = $0 })) {
                 HomeView(store: store, snapshot: snapshot)
@@ -26,10 +18,15 @@ struct WatchRootView: View {
     }
 }
 
-/// Workspace, availability, unread, and the way into Calls and Inbox.
+/// Workspace, availability, unread, and the way into Calls and Inbox. ⚠️ What it shows is
+/// decided by ``HomeScreen``, where the watch tests read it; this only draws it.
 struct HomeView: View {
     let store: WatchStore
     let snapshot: WatchSnapshot
+
+    private var screen: HomeScreen {
+        HomeScreen(snapshot: snapshot, liveSupported: store.live.liveSupported, liveCalls: store.live.calls)
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -37,15 +34,15 @@ struct HomeView: View {
                 if let banner = store.staleBanner(at: context.date) {
                     StaleBanner(text: banner)
                 }
-                if let workspace = snapshot.workspace {
+                if let workspaceName = screen.workspaceName {
                     Section {
                         AvailabilityRow(
                             store: store,
-                            workspaceName: workspace.name,
+                            workspaceName: workspaceName,
                             availability: snapshot.availability
                         )
                     } header: {
-                        Text(workspace.name)
+                        Text(workspaceName)
                             .accessibilityAddTraits(.isHeader)
                     }
                     Section {
@@ -74,32 +71,30 @@ struct HomeView: View {
         }
     }
 
-    /// A row per call in progress. ⛔ NONE FROM A PHONE THAT DOES NOT KNOW THE REQUEST.
-    @ViewBuilder
+    /// A row per call in progress. ⛔ NONE FROM A PHONE THAT DOES NOT KNOW THE REQUEST
+    /// (``HomeScreen/liveCalls``).
     private var liveRows: some View {
-        if store.live.liveSupported {
-            ForEach(store.live.calls) { call in
-                NavigationLink(value: WatchDestination.live(call)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(WatchCopy.liveCall, systemImage: "waveform")
-                            .foregroundStyle(Color.accentColor)
-                        Text(call.caller)
-                            .font(.caption2)
-                            .lineLimit(1)
-                    }
+        ForEach(screen.liveCalls) { call in
+            NavigationLink(value: WatchDestination.live(call)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(WatchCopy.liveCall, systemImage: "waveform")
+                        .foregroundStyle(Color.accentColor)
+                    Text(call.caller)
+                        .font(.caption2)
+                        .lineLimit(1)
                 }
-                .accessibilityIdentifier("watch.home.live")
             }
+            .accessibilityIdentifier("watch.home.live")
         }
     }
 
     @ViewBuilder
     private var unreadRow: some View {
-        if let unread = snapshot.unreadCount {
+        if let unread = screen.unread {
             LabeledContent(WatchCopy.unread) {
-                Text(unread, format: .number)
+                Text(unread.count, format: .number)
                     .font(.headline)
-                    .foregroundStyle(unread > 0 ? Color.accentColor : .secondary)
+                    .foregroundStyle(unread.highlighted ? Color.accentColor : .secondary)
             }
         }
     }
@@ -143,36 +138,42 @@ struct AvailabilityRow: View {
     let availability: WatchSnapshot.Availability?
 
     var body: some View {
-        if let availability {
-            if availability.canToggle {
-                Toggle(isOn: Binding(
-                    get: { availability.available },
-                    set: { value in Task { await store.setAvailable(value) } }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(WatchCopy.availableForCalls)
-                        Text(WatchCopy.callsIn(workspaceName))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(store.writes[WriteKey.availability] == .sending)
-                .accessibilityIdentifier("watch.home.availability")
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(availability.available ? WatchCopy.available : WatchCopy.notAvailable)
-                    if let note = availability.note {
-                        Text(note)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            WriteStatusRow(store: store, key: WriteKey.availability)
-        } else {
-            Text(WatchCopy.availabilityUnreadable)
+        let row = AvailabilityRowState(
+            availability: availability,
+            workspaceName: workspaceName,
+            write: store.writes[WriteKey.availability]
+        )
+        switch row {
+        case let .unreadable(text):
+            Text(text)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        case let .toggle(isOn, title, subtitle, disabled):
+            Toggle(isOn: Binding(
+                get: { isOn },
+                set: { value in Task { await store.setAvailable(value) } }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(disabled)
+            .accessibilityIdentifier("watch.home.availability")
+        case let .readOnly(text, note):
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                if let note {
+                    Text(note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        if row.showsWriteStatus {
+            WriteStatusRow(store: store, key: WriteKey.availability)
         }
     }
 }
@@ -223,8 +224,8 @@ struct WriteStatusRow: View {
     let key: String
 
     var body: some View {
-        switch store.writes[key] {
-        case .none:
+        switch WriteStatusDisplay(store.writes[key]) {
+        case .hidden:
             EmptyView()
         case .sending:
             HStack {
@@ -239,8 +240,6 @@ struct WriteStatusRow: View {
                 .foregroundStyle(.green)
         case let .failed(title, reason):
             failure(title: title, reason: reason)
-        case .unreachable:
-            failure(title: WatchCopy.iphoneNotReachable, reason: WatchCopy.iphoneNotReachableBody)
         }
     }
 

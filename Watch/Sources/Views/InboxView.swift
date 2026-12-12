@@ -8,19 +8,19 @@ struct InboxView: View {
 
     var body: some View {
         List {
-            if let conversations {
-                if conversations.isEmpty {
-                    Text(WatchCopy.noConversations)
-                        .foregroundStyle(.secondary)
-                }
+            switch WatchList(conversations) {
+            case .couldNotLoad:
+                Text(WatchCopy.couldNotLoad)
+                    .font(.footnote)
+            case .empty:
+                Text(WatchCopy.noConversations)
+                    .foregroundStyle(.secondary)
+            case let .items(conversations):
                 ForEach(conversations) { conversation in
                     NavigationLink(value: WatchDestination.thread(conversation)) {
                         ConversationRow(conversation: conversation)
                     }
                 }
-            } else {
-                Text(WatchCopy.couldNotLoad)
-                    .font(.footnote)
             }
         }
         .navigationTitle(WatchCopy.inbox)
@@ -35,7 +35,7 @@ struct ConversationRow: View {
             Circle()
                 .fill(conversation.unread ? Color.accentColor : .clear)
                 .frame(width: 7, height: 7)
-                .accessibilityLabel(conversation.unread ? WatchCopy.unreadConversation : "")
+                .accessibilityLabel(conversation.unreadLabel)
             VStack(alignment: .leading, spacing: 2) {
                 Text(conversation.title)
                     .font(conversation.unread ? .body.weight(.semibold) : .body)
@@ -59,12 +59,8 @@ struct ThreadView: View {
 
     @State private var draft = ""
 
-    private var replyKey: String {
-        WriteKey.reply(conversation.id)
-    }
-
-    private var sending: Bool {
-        store.writes[replyKey] == .sending
+    private var screen: ThreadScreen {
+        ThreadScreen(conversation: conversation, writes: store.writes)
     }
 
     var body: some View {
@@ -75,21 +71,21 @@ struct ThreadView: View {
             } header: {
                 Text(conversation.title)
             }
-            if conversation.canReply {
+            if screen.offersReply {
                 replySection
             } else {
                 Text(WatchCopy.cannotReply)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            if conversation.unread {
+            if screen.offersMarkRead {
                 Section {
                     Button(WatchCopy.markRead) {
                         Task { await store.markRead(conversation) }
                     }
-                    .disabled(store.writes[WriteKey.markRead(conversation.id)] == .sending)
+                    .disabled(screen.markReadDisabled)
                     .accessibilityIdentifier("watch.thread.markRead")
-                    WriteStatusRow(store: store, key: WriteKey.markRead(conversation.id))
+                    WriteStatusRow(store: store, key: screen.markReadKey)
                 }
             }
         }
@@ -98,15 +94,15 @@ struct ThreadView: View {
 
     private var replySection: some View {
         Section {
-            WriteStatusRow(store: store, key: replyKey)
+            WriteStatusRow(store: store, key: screen.replyKey)
             // ⚠️ THE SYSTEM'S OWN INPUT: dictation, Scribble or the keyboard.
             TextField(WatchCopy.dictateReply, text: $draft)
                 .onSubmit { send(draft) }
-                .disabled(sending)
+                .disabled(screen.replyDisabled)
                 .accessibilityIdentifier("watch.thread.compose")
             ForEach(CannedReply.all, id: \.self) { text in
                 Button(text) { send(text) }
-                    .disabled(sending)
+                    .disabled(screen.replyDisabled)
             }
         } header: {
             Text(WatchCopy.reply)
@@ -116,16 +112,9 @@ struct ThreadView: View {
     private func send(_ text: String) {
         Task {
             await store.reply(text, to: conversation)
-            if store.writes[replyKey] == .succeeded(WatchCopy.replySent) {
+            if ThreadScreen.clearsDraft(after: store.writes[screen.replyKey]) {
                 draft = ""
             }
         }
-    }
-}
-
-/// The ready-made replies, in the watch's language.
-enum CannedReply {
-    static var all: [String] {
-        [WatchCopy.cannedOnMyWay, WatchCopy.cannedCallBack, WatchCopy.cannedThanks, WatchCopy.cannedCantTalk]
     }
 }

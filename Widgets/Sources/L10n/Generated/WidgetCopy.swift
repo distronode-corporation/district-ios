@@ -2,7 +2,7 @@
 // swiftlint:disable all
 
 /// True when every entry has French; until then the French branch carries the English.
-internal let FR_COMPLETE: Bool = true
+internal let WIDGET_FR_COMPLETE: Bool = true
 
 extension WidgetCopy {
     /// `widgets.no_caller_id`
