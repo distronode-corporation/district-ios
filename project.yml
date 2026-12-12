@@ -190,6 +190,12 @@ targets:
       # The Home Screen widget's snapshot and its Keychain store, shared as source with
       # `DistrictAIWidgets`: the app writes it, the widget reads it.
       - path: App/WidgetShared
+      # The widget extension's words (`WidgetCopy`, `WidgetL10n`), compiled here too so the
+      # app's tests can check what the Live Activity and the Home Screen widget say, in both
+      # languages, through the shared code in `App/LiveActivity` and `App/WidgetShared`
+      # (#155). ⚠️ Its generated file is `WidgetCopy.swift`, not `Copy.swift`, and its flag
+      # `WIDGET_FR_COMPLETE`: one target cannot hold two of either (scripts/gen-l10n.py).
+      - path: Widgets/Sources/L10n
       # ⛔ RESOURCES GO UNDER `sources:`, BECAUSE XCODEGEN HAS NO `resources:` KEY
       # AT ALL. It parses every path listed here and assigns each file to the
       # build phase its type implies — `.swift` to Sources, `.xcassets` to

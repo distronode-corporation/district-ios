@@ -14,7 +14,7 @@ struct MessageNotificationView: View {
             Label(WatchCopy.notificationMessage, systemImage: "message.fill")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text(look.sender ?? look.title)
+            Text(look.heading)
                 .font(.headline)
                 .privacySensitive()
             Text(look.body)

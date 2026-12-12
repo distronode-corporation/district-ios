@@ -26,37 +26,31 @@ struct DistrictSummaryWidget: Widget {
 struct SummaryEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
+
+    init(_ moment: WidgetSummary.Moment) {
+        date = moment.date
+        snapshot = moment.snapshot
+    }
 }
 
 /// ⚠️ `.never`: the app asks for a redraw whenever it writes a new snapshot, so the widget
 /// schedules only one thing on its own, the moment the seven-day call count goes stale
-/// (``WidgetSnapshot/timeline(from:)``).
+/// (``WidgetSnapshot/timeline(from:)``). ⚠️ The entries are ``WidgetSummary``'s, where the
+/// app's tests read them; this only hands them to WidgetKit.
 struct SummaryProvider: TimelineProvider {
     var store: any WidgetSnapshotStoring = WidgetSnapshotKeychain()
 
     func placeholder(in _: Context) -> SummaryEntry {
-        SummaryEntry(
-            date: Date(),
-            snapshot: WidgetSnapshot(
-                workspaceId: nil,
-                workspaceName: "District AI",
-                unreadMessages: 0,
-                callsThisWeek: 0,
-                callsReadAt: Date(),
-                updatedAt: Date()
-            )
-        )
+        SummaryEntry(WidgetSummary.placeholder(at: Date()))
     }
 
     func getSnapshot(in _: Context, completion: @escaping (SummaryEntry) -> Void) {
-        let now = Date()
-        completion(SummaryEntry(date: now, snapshot: store.read()?.shown(at: now)))
+        completion(SummaryEntry(WidgetSummary.moment(for: store.read(), at: Date())))
     }
 
     func getTimeline(in _: Context, completion: @escaping (Timeline<SummaryEntry>) -> Void) {
-        let now = Date()
-        let entries = store.read()?.timeline(from: now).map { SummaryEntry(date: $0.date, snapshot: $0.snapshot) }
-        completion(Timeline(entries: entries ?? [SummaryEntry(date: now, snapshot: nil)], policy: .never))
+        let entries = WidgetSummary.timeline(for: store.read(), from: Date()).map(SummaryEntry.init)
+        completion(Timeline(entries: entries, policy: .never))
     }
 }
 
@@ -66,7 +60,7 @@ struct SummaryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        if let snapshot, let name = snapshot.workspaceName {
+        if let snapshot, let name = WidgetSummary.workspaceName(of: snapshot) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(name)
                     .font(.headline)
@@ -94,7 +88,7 @@ struct SummaryView: View {
     /// A count and its label. ⚠️ A count the app has not read yet is a hyphen, never zero.
     private func figure(_ value: Int?, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value.map { $0.formatted(.number.locale(WidgetL10n.locale)) } ?? "-")
+            Text(WidgetSummary.figure(value))
                 .font(.title2.weight(.semibold).monospacedDigit())
             Text(label)
                 .font(.caption)

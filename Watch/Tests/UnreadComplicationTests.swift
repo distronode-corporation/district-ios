@@ -86,39 +86,39 @@ final class UnreadComplicationTests: XCTestCase {
 
     /// ⛔ A COUNT AND NOTHING ELSE: no workspace name in any family's words.
     func testTheInlineLineIsACountWithNoName() {
-        let line = UnreadComplicationView.inline(for: Self.state(unread: 3))
+        let line = Self.state(unread: 3).unreadInline
 
         XCTAssertEqual(line, "3 unread messages")
         XCTAssertFalse(line.contains("Plomberie"))
-        XCTAssertEqual(UnreadComplicationView.inline(for: Self.state(unread: 1)), "1 unread message")
+        XCTAssertEqual(Self.state(unread: 1).unreadInline, "1 unread message")
     }
 
     func testTheInlineLineFollowsThePhonesFrench() {
         WatchL10n.phoneLanguage = "fr-CA"
 
-        XCTAssertEqual(UnreadComplicationView.inline(for: Self.state(unread: 1)), "1 message non lu")
-        XCTAssertEqual(UnreadComplicationView.inline(for: Self.state(unread: 5)), "5 messages non lus")
+        XCTAssertEqual(Self.state(unread: 1).unreadInline, "1 message non lu")
+        XCTAssertEqual(Self.state(unread: 5).unreadInline, "5 messages non lus")
     }
 
     /// ⛔ UNKNOWN IS NOT ZERO, AND SIGNED OUT SHOWS NO NUMBER AT ALL.
     func testNoCountIsShownWhenUnknownOrSignedOut() {
         var unknown = Self.state(unread: 0)
         unknown.unreadCount = nil
-        XCTAssertNil(UnreadComplicationView.count(for: unknown))
-        XCTAssertEqual(UnreadComplicationView.inline(for: unknown), WatchCopy.openIphoneShort)
+        XCTAssertNil(unknown.shownUnreadCount)
+        XCTAssertEqual(unknown.unreadInline, WatchCopy.openIphoneShort)
 
         var signedOut = Self.state(unread: 7)
         signedOut.signedIn = false
-        XCTAssertNil(UnreadComplicationView.count(for: signedOut))
-        XCTAssertEqual(UnreadComplicationView.inline(for: signedOut), WatchCopy.signedOut)
+        XCTAssertNil(signedOut.shownUnreadCount)
+        XCTAssertEqual(signedOut.unreadInline, WatchCopy.signedOut)
 
-        XCTAssertEqual(UnreadComplicationView.count(for: Self.state(unread: 0)), 0)
+        XCTAssertEqual(Self.state(unread: 0).shownUnreadCount, 0)
     }
 
     func testTheBadgeStopsAtTwoDigits() {
-        XCTAssertEqual(UnreadComplicationView.badge(0), "0")
-        XCTAssertEqual(UnreadComplicationView.badge(99), "99")
-        XCTAssertEqual(UnreadComplicationView.badge(100), "99+")
+        XCTAssertEqual(ComplicationState.unreadBadge(0), "0")
+        XCTAssertEqual(ComplicationState.unreadBadge(99), "99")
+        XCTAssertEqual(ComplicationState.unreadBadge(100), "99+")
     }
 
     static func state(unread: Int?) -> ComplicationState {

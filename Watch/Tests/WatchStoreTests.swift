@@ -178,16 +178,16 @@ final class WatchStoreTests: XCTestCase {
     /// fit there, so the headline with nothing to show takes the short form.
     func testTheRectangularHeadlineIsShortWhenThereIsNothingToShow() {
         let unknown = ComplicationState(signedIn: true, workspaceName: nil, available: nil, language: "en")
-        XCTAssertEqual(ComplicationView.headline(for: unknown), WatchCopy.openIphoneShort)
+        XCTAssertEqual(unknown.availabilityHeadline, WatchCopy.openIphoneShort)
         XCTAssertNotEqual(WatchCopy.openIphoneShort, WatchCopy.openIphone)
 
         let signedOut = ComplicationState(signedIn: false, workspaceName: nil, available: nil, language: nil)
-        XCTAssertEqual(ComplicationView.headline(for: signedOut), WatchCopy.signedOut)
+        XCTAssertEqual(signedOut.availabilityHeadline, WatchCopy.signedOut)
         let name = "Plomberie Desrosiers"
         let available = ComplicationState(signedIn: true, workspaceName: name, available: true, language: "en")
-        XCTAssertEqual(ComplicationView.headline(for: available), WatchCopy.available)
+        XCTAssertEqual(available.availabilityHeadline, WatchCopy.available)
         let away = ComplicationState(signedIn: true, workspaceName: name, available: false, language: "en")
-        XCTAssertEqual(ComplicationView.headline(for: away), WatchCopy.notAvailable)
+        XCTAssertEqual(away.availabilityHeadline, WatchCopy.notAvailable)
     }
 
     func testAnUnreadableContextKeepsWhatIsShown() {
