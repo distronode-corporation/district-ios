@@ -65,6 +65,22 @@ final class WatchHomeModelTests: XCTestCase {
         XCTAssertEqual(HomeScreen(snapshot: Self.snapshot(), liveSupported: true, liveCalls: []).liveCalls, [])
     }
 
+    /// ⛔ NO LIVE ROW FROM ANOTHER WORKSPACE (#194): the live store still holds the previous
+    /// workspace's calls until its next poll answers.
+    func testLiveRowsOnlyFromTheSnapshotsWorkspace() {
+        let here = Self.liveCall()
+        let elsewhere = WatchLiveCall(
+            id: "c_other", workspaceId: "ws_2", caller: "Jean", startedAt: nil, canWhisper: true
+        )
+        XCTAssertEqual(
+            HomeScreen(snapshot: Self.snapshot(), liveSupported: true, liveCalls: [elsewhere, here]).liveCalls,
+            [here]
+        )
+        var none = Self.snapshot()
+        none.workspace = nil
+        XCTAssertEqual(HomeScreen(snapshot: none, liveSupported: true, liveCalls: [here]).liveCalls, [])
+    }
+
     func testTheUnreadRowIsHighlightedOnlyWhenSomethingIsUnread() {
         var snapshot = Self.snapshot()
         snapshot.unreadCount = 3
@@ -173,6 +189,13 @@ final class WatchHomeModelTests: XCTestCase {
             availability: Self.availability(available: true, canToggle: true), workspaceName: "", write: nil
         ) else { return XCTFail("a switch") }
         XCTAssertEqual(subtitle, "Calls in ")
+    }
+
+    /// ⛔ ONE AVAILABILITY WRITE KEY PER WORKSPACE (#194), so a write still on its way for one
+    /// workspace does not disable the switch of the next.
+    func testTheAvailabilityWriteKeyNamesItsWorkspace() {
+        XCTAssertEqual(WriteKey.availability("ws_1"), "availability:ws_1")
+        XCTAssertNotEqual(WriteKey.availability("ws_1"), WriteKey.availability("ws_2"))
     }
 
     // MARK: - A write's row

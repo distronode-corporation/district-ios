@@ -44,6 +44,10 @@ enum WatchRootScreen: Equatable {
 ///
 /// ⛔ NO LIVE ROW FROM A PHONE THAT DOES NOT KNOW THE REQUEST (``WatchLiveStore/liveSupported``),
 /// whatever calls it last listed.
+///
+/// ⛔ NO LIVE ROW FROM ANOTHER WORKSPACE (#194). ``WatchLiveStore`` keeps the calls of the
+/// workspace it last asked about until the next poll answers, so after a switch on the phone
+/// Home would list the previous workspace's calls under the new one's name.
 struct HomeScreen: Equatable {
     /// The unread row: the count, drawn in the accent colour when there is anything unread.
     struct Unread: Equatable {
@@ -59,7 +63,8 @@ struct HomeScreen: Equatable {
 
     init(snapshot: WatchSnapshot, liveSupported: Bool, liveCalls: [WatchLiveCall]) {
         workspaceName = snapshot.workspace?.name
-        self.liveCalls = liveSupported ? liveCalls : []
+        let workspaceId = snapshot.workspace?.id
+        self.liveCalls = liveSupported ? liveCalls.filter { $0.workspaceId == workspaceId } : []
         unread = snapshot.unreadCount.map { Unread(count: $0, highlighted: $0 > 0) }
     }
 }

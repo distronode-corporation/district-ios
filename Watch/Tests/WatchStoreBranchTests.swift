@@ -41,6 +41,31 @@ final class WatchStoreBranchTests: XCTestCase {
         XCTAssertEqual(rig.store.writes[WriteKey.reply(conversation.id)], .succeeded(WatchCopy.replySent))
     }
 
+    /// ⛔ A WRITE STILL ON ITS WAY FOR ONE WORKSPACE DOES NOT HOLD THE NEXT ONE'S SWITCH (#194).
+    /// The phone switches workspace while the first write is sending; the switch there sends.
+    func testAnAvailabilityWriteForOneWorkspaceDoesNotHoldAnothers() async {
+        let rig = BranchRig()
+        rig.store.apply(.snapshot(snapshot))
+        var other = snapshot
+        other.workspace = .init(id: "ws_2", name: "Toitures Gagnon")
+        other.availability = .init(workspaceId: "ws_2", available: false, canToggle: true, note: nil)
+        let seen = BranchProbe<WatchWriteState?>()
+        rig.link.onSend = { [store = rig.store, link = rig.link, other] _ in
+            link.onSend = nil
+            store.apply(.snapshot(other))
+            seen.values.append(store.writes[WriteKey.availability("ws_2")])
+            await store.setAvailable(true)
+        }
+
+        await rig.store.setAvailable(false)
+
+        XCTAssertEqual(seen.values, [nil])
+        XCTAssertEqual(rig.link.sent, [
+            .setAvailability(workspaceId: "ws_1", available: false),
+            .setAvailability(workspaceId: "ws_2", available: true),
+        ])
+    }
+
     /// ⚠️ THE SWITCH SAYS NOTHING ON SUCCESS: its own position is the answer, so no state is kept.
     func testASuccessfulAvailabilitySwitchLeavesNoLine() async {
         let rig = BranchRig()
@@ -49,7 +74,7 @@ final class WatchStoreBranchTests: XCTestCase {
         await rig.store.setAvailable(false)
 
         XCTAssertEqual(rig.link.sent, [.setAvailability(workspaceId: "ws_1", available: false)])
-        XCTAssertNil(rig.store.writes[WriteKey.availability])
+        XCTAssertNil(rig.store.writes[WriteKey.availability("ws_1")])
     }
 
     func testMarkReadSaysMarked() async throws {
@@ -110,7 +135,7 @@ final class WatchStoreBranchTests: XCTestCase {
 
         rig.store.dismissWrite(WriteKey.reply("contact:c_1"))
 
-        XCTAssertEqual(rig.store.writes, [WriteKey.availability: .unreachable])
+        XCTAssertEqual(rig.store.writes, [WriteKey.availability("ws_1"): .unreachable])
     }
 
     // MARK: - Start and refresh

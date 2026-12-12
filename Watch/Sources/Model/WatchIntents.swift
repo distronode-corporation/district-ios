@@ -31,7 +31,7 @@ final class WatchIntentRunner {
         guard availability.canToggle else { return availability.note ?? WatchCopy.availabilityUnreadable }
         await waitForPhone()
         await store.setAvailable(available)
-        switch store.writes[WriteKey.availability] {
+        switch store.writes[WriteKey.availability(availability.workspaceId)] {
         case nil, .succeeded:
             return available ? WatchCopy.intentAvailabilityOn(workspace.name) : WatchCopy
                 .intentAvailabilityOff(workspace.name)

@@ -338,7 +338,7 @@ final class WatchStore {
         guard let availability = snapshot?.availability, availability.canToggle else { return }
         await perform(
             .setAvailability(workspaceId: availability.workspaceId, available: available),
-            key: WriteKey.availability,
+            key: WriteKey.availability(availability.workspaceId),
             succeeded: nil,
             failureTitle: WatchCopy.availabilityFailed
         )
@@ -415,7 +415,11 @@ private struct PendingRoute {
 
 /// The keys of ``WatchStore/writes``.
 enum WriteKey {
-    static let availability = "availability"
+    /// ⛔ ONE PER WORKSPACE (#194): a write still on its way for one workspace must not keep the
+    /// switch disabled, or its answer show, after the phone switches to another.
+    static func availability(_ workspaceId: String) -> String {
+        "availability:\(workspaceId)"
+    }
 
     static func reply(_ threadKey: String) -> String {
         "reply:\(threadKey)"

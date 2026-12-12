@@ -17,7 +17,7 @@ final class WatchStoreTests: XCTestCase {
 
         await rig.store.setAvailable(false)
 
-        XCTAssertEqual(rig.store.writes[WriteKey.availability], .unreachable)
+        XCTAssertEqual(rig.store.writes[WriteKey.availability("ws_1")], .unreachable)
         XCTAssertTrue(rig.link.sent.isEmpty)
     }
 
@@ -61,7 +61,7 @@ final class WatchStoreTests: XCTestCase {
 
         await rig.store.setAvailable(false)
 
-        XCTAssertEqual(rig.store.writes[WriteKey.availability], .unreachable)
+        XCTAssertEqual(rig.store.writes[WriteKey.availability("ws_1")], .unreachable)
     }
 
     func testASuccessfulReplySaysSent() async throws {
@@ -87,7 +87,7 @@ final class WatchStoreTests: XCTestCase {
         await rig.store.setAvailable(true)
 
         XCTAssertTrue(rig.link.sent.isEmpty)
-        XCTAssertNil(rig.store.writes[WriteKey.availability])
+        XCTAssertNil(rig.store.writes[WriteKey.availability("ws_1")])
     }
 
     func testAnEmptyReplySendsNothing() async throws {

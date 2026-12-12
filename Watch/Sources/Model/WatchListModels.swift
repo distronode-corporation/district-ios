@@ -80,8 +80,11 @@ struct ThreadScreen: Equatable {
 
     /// The draft is cleared only once the phone says the reply was sent. ⚠️ A failed or
     /// unreachable reply keeps it, so the words are not lost.
-    static func clearsDraft(after state: WatchWriteState?) -> Bool {
-        state == .succeeded(WatchCopy.replySent)
+    ///
+    /// ⛔ AND ONLY WHEN WHAT WAS SENT WAS THE DRAFT (#194): a canned reply tapped after typing
+    /// sends the canned words, and the typed ones stay in the box.
+    static func clearsDraft(after state: WatchWriteState?, sent: String, draft: String) -> Bool {
+        state == .succeeded(WatchCopy.replySent) && sent == draft
     }
 }
 

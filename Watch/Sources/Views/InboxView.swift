@@ -112,7 +112,7 @@ struct ThreadView: View {
     private func send(_ text: String) {
         Task {
             await store.reply(text, to: conversation)
-            if ThreadScreen.clearsDraft(after: store.writes[screen.replyKey]) {
+            if ThreadScreen.clearsDraft(after: store.writes[screen.replyKey], sent: text, draft: draft) {
                 draft = ""
             }
         }
