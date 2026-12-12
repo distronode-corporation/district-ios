@@ -3,13 +3,15 @@ import DistrictL10n
 import SwiftUI
 import XCTest
 
-/// Assert what VoiceOver reads: the words and controls a screen puts in the accessibility tree
-/// (``HostedAccessibility``), in English and French, over the same recorded responses.
+/// For the screens CI cannot draw the same way twice: assert what VoiceOver reads instead of an image.
 ///
-/// ⚠️ BESIDE THE IMAGE, NO LONGER INSTEAD OF IT. CI's macos-26 runner once drew the setup
-/// wizard's callers, calls and go-live steps as an empty frame (run 45871312893), so these
-/// checks stood in for their images. Since the harness detaches each window from the scene,
-/// CI draws them fully (#161, recorded in #196's first run), and they are drawn as images too.
+/// ⚠️ CI's macos-26 runner once drew the setup wizard's callers, calls and go-live steps as an
+/// empty frame (run 45871312893). Since the harness detaches each window from the scene they draw
+/// fully, but not stably: inside the harness's own `NavigationStack` the wizard's stack places its
+/// content 16 points higher in some runs than in others (#161; PR #196's two runs drew the calls
+/// step both ways on the same commit). Until the harness stops wrapping screens that bring their
+/// own stack, these screens are checked by the words and controls they put in the accessibility
+/// tree (``HostedAccessibility``), in English and French, over the same recorded responses.
 extension ScreenSnapshotTestCase {
     /// Builds the screen `make` returns over a container answering `replies`, then fails unless
     /// every string `expected` gives for the language is part of some element's label.
