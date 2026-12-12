@@ -187,6 +187,13 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
   CI's `repeatable` job now blocks.
 - Crash reporting runs on Sentry 9.36.1, from 9.30.1 in 3.4.0 (#184).
 
+### Since 3.4.1
+
+- LiveKit `exactVersion` 2.21.0 (from 2.17.0), the same pin as district-macos (#179). It brings
+  WebRTC 150.7871.10 and moves LiveKit's FFI binary to `livekit-ffi-xcframework` 0.13.4. The API
+  this app calls is unchanged; the room now opens one peer connection by default (falling back
+  to two), reconnects sooner after a network loss, and fixes data messages lost at join.
+
 ## [3.4.1] - 2026-12-10
 
 Small fixes for signing in, calls and the Apple Watch app.
