@@ -68,14 +68,16 @@ protocol HQVoiceEngine: AnyObject {
 /// CallKit, and the overlap with a call or a meeting is kept out by ``CallStack``, which
 /// the session claims for its whole length.
 ///
-/// ⛔ ALWAYS ENCRYPTED. The key is handed to LiveKit's key provider verbatim, as
+/// ⛔ ITS MEDIA IS ALWAYS ENCRYPTED. The key is handed to LiveKit's key provider verbatim, as
 /// ``RoomEngine`` does; the session joins only a credential that
 /// ``HQVoiceTokenResponse/isJoinable`` passed.
 ///
 /// ⚠️ `encryptionOptions`, NOT THE DEPRECATED `e2eeOptions` (#149): the same shared-key
 /// provider and AES-GCM media frames as before, and data-channel packets this side sends
-/// are encrypted too (it sends none). A packet or text stream the agent sends unencrypted
-/// is still delivered: LiveKit decrypts only a packet that arrives encrypted.
+/// are encrypted too (it sends none). INBOUND DATA IS ACCEPTED EITHER WAY: the agent's
+/// transcript stream and proposal packets are delivered whether they arrive encrypted or
+/// not, because LiveKit decrypts only a packet that arrives encrypted and
+/// `room(_:participant:didReceiveData:forTopic:encryptionType:)` does not read the type.
 ///
 /// ⛔ IT PUBLISHES THE MICROPHONE AND NO DATA, and the microphone is OFF at the join: the
 /// session decides when it opens (``HQMicMode``).
