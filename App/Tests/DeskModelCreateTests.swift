@@ -13,16 +13,25 @@ import XCTest
 /// dispatched before a re-render; ``DeskModel/createTicket(_:)`` has to.
 @MainActor
 final class DeskModelCreateTests: XCTestCase {
+    /// ⚠️ THE FIRST POST IS HELD OPEN UNTIL THE SECOND CALL HAS RETURNED. A transport that
+    /// answers at once lets the first create finish, and clear the flag, before the second
+    /// one starts; two sequential creates then rightly send two requests, and the test
+    /// failed on scheduling alone (#198).
     func testTwoConcurrentCreatesSendOneRequest() async {
-        let transport = SettingsTransport([Self.created, Self.queue])
+        let transport = ParityTransport()
+        transport.on(.post, "/tickets", 200, Self.created)
+        transport.on(.get, "/tickets", 200, Self.queue)
+        let gate = transport.hold(.post, "/tickets")
         let model = Self.model(transport)
 
-        async let first = model.createTicket(Self.draft)
-        async let second = model.createTicket(Self.draft)
-        let outcomes = await [first, second]
+        let first = Task { await model.createTicket(Self.draft) }
+        await waitUntil { Self.posts(transport) == 1 }
+        let second = await model.createTicket(Self.draft)
+        XCTAssertTrue(model.creating, "the first create is still in flight")
+        gate.open()
+        let outcomes = await [first.value, second]
 
-        let posts = transport.requests.filter { $0.method == .post }
-        XCTAssertEqual(posts.count, 1, "the second create must not reach the wire")
+        XCTAssertEqual(Self.posts(transport), 1, "the second create must not reach the wire")
         XCTAssertEqual(outcomes.filter(\.self).count, 1, "exactly one create succeeds")
         XCTAssertFalse(model.creating, "the flag clears when the create finishes")
     }
@@ -43,7 +52,7 @@ final class DeskModelCreateTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private static func model(_ transport: SettingsTransport) -> DeskModel {
+    private static func model(_ transport: some HTTPTransport) -> DeskModel {
         DeskModel(
             desk: DeskRepository(client: ApiClient(
                 baseURL: ApiClient.productionBaseURL,
@@ -53,6 +62,10 @@ final class DeskModelCreateTests: XCTestCase {
             workspaceId: "ws_1",
             role: .client
         )
+    }
+
+    private static func posts(_ transport: ParityTransport) -> Int {
+        transport.requests(to: "/tickets").filter { $0.method == .post }.count
     }
 
     private static var draft: DeskComposerState {
