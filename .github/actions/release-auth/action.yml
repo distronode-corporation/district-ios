@@ -5,10 +5,10 @@ description: >-
   provider and the service account are named, for release.yml and submit.yml. The job
   needs `id-token: write` and the `release` environment.
 
-# ⛔ The provider lives in the restricted secrets project (distronode-vault). It admits only
+# ⛔ The provider lives in a separate secrets project (distronode-vault). It admits only
 # this organisation's `release` environment (whose policy admits only main and v* tags), and
 # only this repository may use the service account; a job without them gets no token,
-# whatever it asks for here. The account reads the owner-grade key there and the other
+# whatever it asks for here. The account reads the API key there and the other
 # release values in distronode: scripts/gsm-secret.sh picks the project per name.
 outputs:
   access_token:
