@@ -138,10 +138,11 @@ struct AvailabilityRow: View {
     let availability: WatchSnapshot.Availability?
 
     var body: some View {
+        let key = availability.map { WriteKey.availability($0.workspaceId) }
         let row = AvailabilityRowState(
             availability: availability,
             workspaceName: workspaceName,
-            write: store.writes[WriteKey.availability]
+            write: key.flatMap { store.writes[$0] }
         )
         switch row {
         case let .unreadable(text):
@@ -172,8 +173,9 @@ struct AvailabilityRow: View {
                 }
             }
         }
-        if row.showsWriteStatus {
-            WriteStatusRow(store: store, key: WriteKey.availability)
+        // `key` is nil only with no availability, which is the unreadable row and shows no status.
+        if row.showsWriteStatus, let key {
+            WriteStatusRow(store: store, key: key)
         }
     }
 }

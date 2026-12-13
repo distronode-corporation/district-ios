@@ -52,7 +52,7 @@ final class SetupStepSnapshotTests: ScreenSnapshotTestCase {
         }
     }
 
-    /// The wizard checked by what it reads aloud, for the steps CI draws blank
+    /// The wizard checked by what it reads aloud, for the steps whose drawing is not stable on CI
     /// (see ``assertScreenContent(_:locales:expected:file:line:screen:)``).
     private func assertWizardContent(
         _ replies: [String: FixtureTransport.Reply],

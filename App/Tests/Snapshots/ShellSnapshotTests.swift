@@ -66,10 +66,11 @@ final class ShellSnapshotTests: ScreenSnapshotTestCase {
         try await assertRoot(Self.overview(for: "ws-contract-viewer", role: "viewer"), devices: [.iPad])
     }
 
-    /// A client's workspace: every tab a client may open.
+    /// A client's workspace: every tab a client may open, as the tab bar on a phone and the split
+    /// view on an iPad (#161: CI once drew the phone's tab shell blank).
     func testShellClient() async throws {
         select("ws-contract-client")
-        try await assertRoot(Self.overview(for: "ws-contract-client", role: "client"), devices: [.iPad])
+        try await assertRoot(Self.overview(for: "ws-contract-client", role: "client"))
     }
 
     /// An agency's workspace, the one role that sees every workspace's switcher.

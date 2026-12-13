@@ -111,6 +111,16 @@ final class SchedulingEventTypeListsSnapshotTests: SchedulingWriteSnapshotCase {
         }
     }
 
+    /// The one-question editor "Add a question" opens, drawn on its own (#161: CI once drew it
+    /// blank; the harness now detaches each window, which fixed the same symptom elsewhere).
+    func testQuestionEditorAdd() async throws {
+        try await assertScreen(devices: [.iPhone]) { container in
+            let model = self.questions(container)
+            model.beginAdd()
+            return SchedulingEventTypeQuestionsSheet(model: model, editorOnly: true)
+        }
+    }
+
     func testQuestionsEmpty() async throws {
         try await assertScreen(["op:eventTypes.questions.list": .noItems], devices: [.iPhone]) { container in
             SchedulingEventTypeQuestionsSheet(model: self.questions(container))

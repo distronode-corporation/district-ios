@@ -104,20 +104,32 @@ final class WatchListModelTests: XCTestCase {
 
     /// ⚠️ A FAILED OR UNREACHABLE REPLY KEEPS THE DRAFT, so the words are not lost.
     func testTheDraftIsClearedOnlyWhenTheReplyWasSent() {
-        XCTAssertTrue(ThreadScreen.clearsDraft(after: .succeeded(WatchCopy.replySent)))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: .succeeded("Marked read")))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: .failed(title: WatchCopy.replyNotSent, reason: "No.")))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: .unreachable))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: .sending))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: nil))
+        func clears(_ state: WatchWriteState?) -> Bool {
+            ThreadScreen.clearsDraft(after: state, sent: "Hi", draft: "Hi")
+        }
+        XCTAssertTrue(clears(.succeeded(WatchCopy.replySent)))
+        XCTAssertFalse(clears(.succeeded("Marked read")))
+        XCTAssertFalse(clears(.failed(title: WatchCopy.replyNotSent, reason: "No.")))
+        XCTAssertFalse(clears(.unreachable))
+        XCTAssertFalse(clears(.sending))
+        XCTAssertFalse(clears(nil))
+    }
+
+    /// ⛔ A CANNED REPLY KEEPS A TYPED DRAFT (#194): it sent other words than the box held.
+    func testACannedReplyKeepsTheTypedDraft() {
+        let sent = WatchWriteState.succeeded(WatchCopy.replySent)
+        XCTAssertFalse(ThreadScreen.clearsDraft(after: sent, sent: CannedReply.all[0], draft: "Running late"))
+        XCTAssertTrue(ThreadScreen.clearsDraft(after: sent, sent: "Running late", draft: "Running late"))
+        // An empty box and a canned reply: nothing to keep, and nothing is cleared either.
+        XCTAssertFalse(ThreadScreen.clearsDraft(after: sent, sent: CannedReply.all[0], draft: ""))
     }
 
     /// The sentence the store writes for a sent reply is the one the thread waits for, in the
     /// language it was written in.
     func testTheDraftIsClearedInFrenchToo() {
         WatchL10n.phoneLanguage = "fr-CA"
-        XCTAssertTrue(ThreadScreen.clearsDraft(after: .succeeded("Message envoyé")))
-        XCTAssertFalse(ThreadScreen.clearsDraft(after: .succeeded("Reply sent")))
+        XCTAssertTrue(ThreadScreen.clearsDraft(after: .succeeded("Message envoyé"), sent: "Hi", draft: "Hi"))
+        XCTAssertFalse(ThreadScreen.clearsDraft(after: .succeeded("Reply sent"), sent: "Hi", draft: "Hi"))
     }
 
     func testTheCannedRepliesAreInTheWatchsLanguage() {
