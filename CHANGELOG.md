@@ -189,6 +189,11 @@ the release, as the 2.2 and 3.0.0 to 3.3.0 entries have. The 3.4.1 entries are u
 
 ### Since 3.4.1
 
+- DistrictCore `exactVersion` 9.1.0 (from 9.0.1). A sign-out after a refused token store write
+  revokes the live session instead of the spent one on disk, and a login over such a session
+  revokes it; the contract fixtures add the Claudia voice option; swift-crypto 5.2.0 (from
+  5.1.2) comes through the core's exact pin. swift-asn1 stays 1.7.3, which 9.1.0's
+  `Package.resolved` records too.
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
