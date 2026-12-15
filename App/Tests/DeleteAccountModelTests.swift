@@ -294,6 +294,21 @@ final class DeleteAccountModelTests: XCTestCase {
 
     /// ⛔ NO ENGLISH ON A FRENCH SCREEN: a refusal with a code the app does not branch on reads
     /// the core's French sentence, not the service's English.
+    /// ⛔ AFTER A DELETION THE CORE'S LOCAL-ONLY CLEANUP RUNS, NEVER `forget()`: since
+    /// DistrictCore 9.1.0 `forget()` revokes a rescued successor (a refreshed session whose
+    /// Keychain write was refused) through the outbox, which for a deleted account is a request
+    /// and can replace an earlier pending revoke. A rescue cannot be staged through the app's
+    /// container, so the call is read; the core's own tests prove what it does.
+    func testADeletedAccountUsesTheLocalOnlyCleanup() throws {
+        let file = try SourceScan.sourceRoot().appendingPathComponent("AppContainerSignOut.swift")
+        let code = try SourceScan.stripComments(String(contentsOf: file, encoding: .utf8))
+        let start = try XCTUnwrap(code.range(of: "func forgetDeletedAccount() async {"))
+        let end = try XCTUnwrap(code.range(of: "\n    }", range: start.upperBound ..< code.endIndex))
+        let body = String(code[start.upperBound ..< end.lowerBound])
+        XCTAssertTrue(body.contains("coordinator.forgetDeletedAccount()"), body)
+        XCTAssertFalse(body.contains("coordinator.forget("), body)
+    }
+
     func testAFrenchRefusalIsInFrench() {
         let saved = L10nRuntime.locale
         L10nRuntime.locale = .frCA
