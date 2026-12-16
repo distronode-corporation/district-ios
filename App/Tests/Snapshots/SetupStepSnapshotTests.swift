@@ -47,13 +47,19 @@ final class SetupStepSnapshotTests: ScreenSnapshotTestCase {
         testName: String = #function,
         line: UInt = #line
     ) async throws {
-        try await assertScreen(replies, testName: testName, line: line) { container in
+        // ⛔ THE WIZARD BRINGS ITS OWN `NavigationStack` (it is a sheet), so the harness adds
+        // none: inside a second one, its later steps drew as an empty frame on CI (#161).
+        try await assertScreen(replies, ownsNavigation: true, testName: testName, line: line) { container in
             SetupWizardView(container: container, workspaceId: Self.workspace, workspaceName: "Contract Clinic") {}
         }
     }
 
     /// The wizard checked by what it reads aloud, for the steps whose drawing is not stable on CI
     /// (see ``assertScreenContent(_:locales:expected:file:line:screen:)``).
+    ///
+    /// ⚠️ NOT DRAWN AS IMAGES, EVEN WITH ONE STACK (#161). Hosted without the harness's stack,
+    /// the calls step still drew everything under the title 16 points higher in one CI run
+    /// (merge queue run 48255973450) than in its reference, so these steps keep only this check.
     private func assertWizardContent(
         _ replies: [String: FixtureTransport.Reply],
         line: UInt = #line,
