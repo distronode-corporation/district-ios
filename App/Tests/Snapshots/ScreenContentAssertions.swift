@@ -6,11 +6,12 @@ import XCTest
 /// What a screen reads aloud: the words and controls it puts in the accessibility tree
 /// (``HostedAccessibility``), in English and French, over the same recorded responses.
 ///
-/// ⚠️ IT STARTED AS A STAND-IN FOR IMAGES. CI's macos-26 runner drew the setup wizard's callers,
-/// calls and go-live steps as an empty frame (run 45871312893), and later 16 points apart from
-/// one run to the next (PR #196), while they were hosted inside a second `NavigationStack`.
-/// Hosted as the app hosts them (#161), those steps are drawn as images too. The read-aloud
-/// checks stay alongside them.
+/// ⚠️ A STAND-IN FOR IMAGES CI CANNOT DRAW THE SAME WAY TWICE. CI's macos-26 runner drew the
+/// setup wizard's callers, calls and go-live steps as an empty frame (run 45871312893), then
+/// fully but 16 points apart from one run to the next (PR #196). Hosting the wizard without the
+/// harness's `NavigationStack` did not settle it: the calls step still drew 16 points higher in
+/// one merge queue run (48255973450). Until #161 finds the cause, those steps are checked only by
+/// what they read aloud.
 extension ScreenSnapshotTestCase {
     /// Builds the screen `make` returns over a container answering `replies`, then fails unless
     /// every string `expected` gives for the language is part of some element's label.
