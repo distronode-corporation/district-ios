@@ -73,7 +73,7 @@ final class LiveKitCallEngine: CallEngine, @unchecked Sendable {
 
     /// Whether the participants already in the room are reported as joins once the join is done.
     ///
-    /// ⛔ TRUE ONLY FOR A SUPERVISE LEG (xhigh review of PR #101, item 1). LiveKit 2.17.0 delivers
+    /// ⛔ TRUE ONLY FOR A SUPERVISE LEG (xhigh review of PR #101, item 1). LiveKit 2.21.0 delivers
     /// the participants present at the join in the connect response and NEVER as
     /// `participantDidConnect`, but their leave still fires `participantDidDisconnect`. A count
     /// that never saw them join therefore reads empty when any one of them leaves (a web

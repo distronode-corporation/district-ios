@@ -7,7 +7,7 @@ import XCTest
 /// ⛔ A PARTICIPANT PRESENT BEFORE THE JOIN LEAVES, AND THE SUPERVISION GOES ON (xhigh review of
 /// PR #101, item 1).
 ///
-/// The fake room behaves as LiveKit 2.17.0 does: the people already in the room are in its
+/// The fake room behaves as LiveKit 2.21.0 does: the people already in the room are in its
 /// connect response and are NEVER announced as `participantDidConnect`, while their leave still
 /// fires `participantDidDisconnect`. Before the fix a supervise leg's count stayed at 0, so a web
 /// supervisor who stopped listening read as the room emptying and `SuperviseSession` ended the

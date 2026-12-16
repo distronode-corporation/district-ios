@@ -140,12 +140,12 @@ packages:
   # below this project's iOS 17 / Swift 6.2 — so it constrains nothing here, and a
   # deployment-target error after adding it would be about something else.
   # ⚠️ THE WebRTC VERSION MOVES WITH THIS LINE AND WITH NOTHING ELSE. LiveKit's own
-  # manifest pins `webrtc-xcframework` and `livekit-uniffi-xcframework` with
-  # `exact:` (2.17.0 → 150.7871.02 and 0.1.9), so a WebRTC update is a LiveKit
+  # manifest pins `webrtc-xcframework` and `livekit-ffi-xcframework` with
+  # `exact:` (2.21.0 → 150.7871.10 and 0.13.4), so a WebRTC update is a LiveKit
   # update, and a call on a real device is the test that matters after one.
   LiveKit:
     url: https://github.com/livekit/client-sdk-swift
-    exactVersion: 2.17.0
+    exactVersion: 2.21.0
   # ⛔ TEST-ONLY: linked by DistrictAITests and by nothing that ships. The screen snapshot
   # tests (App/Tests/Snapshots) compare each screen, drawn in its real states, with a
   # committed reference image. MIT licence. Pinned exactly, like every package here.
