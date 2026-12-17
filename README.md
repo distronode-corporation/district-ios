@@ -7,6 +7,7 @@
 # District AI for iOS
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15870/badge)](https://www.bestpractices.dev/projects/15870)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/15870/baseline)](https://www.bestpractices.dev/projects/15870)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/distronode-corporation/district-ios/badge)](https://scorecard.dev/viewer/?uri=github.com/distronode-corporation/district-ios)
 [![Latest release](https://img.shields.io/github/v/release/distronode-corporation/district-ios?label=release)](https://github.com/distronode-corporation/district-ios/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/github/license/distronode-corporation/district-ios)](LICENSE)
