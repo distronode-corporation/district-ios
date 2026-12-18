@@ -168,8 +168,9 @@ and where each is defined. `project.yml` declares every one the OS needs to know
 - **Universal links and shared web credentials**: `applinks:www.distronode.com` and
   `webcredentials:www.distronode.com` (associated domains); a link to the web dashboard opens
   the matching screen, or the browser.
-- **Push**: APNs alert notifications (`remote-notification`, time-sensitive), PushKit VoIP
-  pushes that report an incoming call to CallKit (`voip`), and Live Activity pushes. The tokens
+- **Push**: APNs alert notifications, some of them time-sensitive; background remote
+  notifications (`remote-notification`); PushKit VoIP pushes that report an incoming call to
+  CallKit (`voip`); and Live Activity pushes. The tokens
   are registered with the service (`PushRegistrar`). The notification service extension
   (`NotificationService/`) adds the sender's name to a message notification.
 - **Calls**: CallKit (`CallKitBridge`), the audio session in the background (`audio`), and
@@ -182,11 +183,14 @@ and where each is defined. `project.yml` declares every one the OS needs to know
 - **The Apple Watch app** (`Watch/`): WatchConnectivity messages to and from the phone, whose
   types are in `App/WatchBridge/`, and the `com.distronode.district.call-back` Handoff
   activity ("Call back on iPhone"), which carries a call id, never a number.
+- **Recents** (`ListenInRecents`): a listen-in the user taps in the system's call history
+  comes back as an `INStartCallIntent` user activity carrying only its handle.
 - **App Intents** (`DistrictIntents.swift`): Siri and Shortcuts actions, such as setting
   availability and reading the latest message.
 - **Crash reports**: Sentry, only in a build that carries a DSN (`DistrictSentry`).
-- **On the device**: the session in the Keychain, and a few non-secret preferences in
-  `UserDefaults`.
+- **On the device**: the session in the Keychain, the notify token in the shared `.notify`
+  Keychain group (read by the notification service extension), and a few non-secret
+  preferences in `UserDefaults`.
 
 ## The contract gate
 
