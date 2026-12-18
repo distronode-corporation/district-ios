@@ -134,10 +134,10 @@ it is tagged.
 Swift packages are pinned to an exact version (`exactVersion`) in `project.yml`, and CI fails
 when the versions Xcode resolves differ from it. Dependabot cannot read an XcodeGen project,
 so it proposes only GitHub Actions updates (weekly, once a release is 7 days old, and security
-updates as soon as an advisory lands); the weekly `package-pins.yml` workflow keeps one issue
-listing every Swift package pin that is behind its newest release, and each bump is its own
-pull request. `ci.yml` runs GitHub's dependency review on pull requests. Choosing, pinning and
-tracking a dependency follows the organization's
+updates without that wait, once a fixed version exists); the weekly `package-pins.yml`
+workflow keeps one issue listing every Swift package pin that is behind its newest release,
+and each bump is its own pull request. `ci.yml` runs GitHub's dependency review on pull
+requests. Choosing, pinning and tracking a dependency follows the organization's
 [dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
 
 ## Pull requests
@@ -192,9 +192,10 @@ check fails a pull request with a commit that lacks one; to fix your own commits
 `user.name` and `user.email` to yours and run
 `git commit --amend --no-edit --allow-empty -s --reset-author` for the last commit, or, when
 every commit on the branch is yours and none is a merge,
-`git rebase --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' origin/main`
-for several (it resets the author of every commit it replays, and drops merge commits with any
-change made inside one), then `git push --force-with-lease`. Dependabot's commits in its own
+`git rebase --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' <base>`
+for several, where `<base>` is the base commit the failed check prints (it resets the author
+of every commit it replays, and drops merge commits with any change made inside one), then
+`git push --force-with-lease`. Dependabot's commits in its own
 pull requests are exempt, and so is a merge commit that only joins its parents, as GitHub's
 "Update branch" makes. The organization's
 [CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
