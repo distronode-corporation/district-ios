@@ -27,9 +27,9 @@ acknowledgement within 2 working days; an assessment within 7 days, against this
 it affects), with you kept informed in the private advisory or by email; for a confirmed
 vulnerability, within 30 days of the report, a fix developed privately while the report is
 undisclosed, with a test that fails without it, in a new App Store release, or, where the fix
-needs longer, a published mitigation and a date for the fix; once the fix is released, a
-GitHub security advisory and a CHANGELOG entry that credit you, unless you ask to stay
-anonymous.
+needs longer, a mitigation made available without the vulnerability's details and a date for
+the fix; once the fix is released, a GitHub security advisory and a CHANGELOG entry that
+credit you, unless you ask to stay anonymous.
 
 ## Supported versions
 
