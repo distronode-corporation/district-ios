@@ -66,8 +66,8 @@ jobs:
 
       - name: The version is X.Y.Z and has no tag yet
         run: |
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "::error::version must be X.Y or X.Y.Z, got '$VERSION'"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be X.Y.Z, got '$VERSION'"
             exit 1
           fi
           if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push origin "refs/tags/v$VERSION"
 
       - name: Build the release from the tag
