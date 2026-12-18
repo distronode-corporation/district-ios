@@ -129,6 +129,17 @@ catalogs change between releases. A release whose catalogs changed (French, or E
 French follows) needs the manager's review of the French and a new `signoff.json` before
 it is tagged.
 
+## Dependencies
+
+Swift packages are pinned to an exact version (`exactVersion`) in `project.yml`, and CI fails
+when the versions Xcode resolves differ from it. Dependabot cannot read an XcodeGen project,
+so it proposes only GitHub Actions updates (weekly, once a release is 7 days old); the weekly
+`package-pins.yml` workflow keeps one issue listing every Swift package pin that is behind its
+newest release, and each bump is its own pull request. `ci.yml` runs GitHub's dependency
+review on pull requests. Choosing, pinning and tracking a dependency follows the
+organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
+
 ## Pull requests
 
 Pull requests run [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and all of it
@@ -166,6 +177,15 @@ Issues. For anything security-relevant, do not open an issue; see
 
 ## Licence of contributions
 
-By contributing you agree that your contribution is licensed under the Apache License
-2.0, as section 5 of [the licence](LICENSE) provides. There is no CLA and no sign-off
-requirement.
+By contributing you agree that your contribution is licensed under the Apache License 2.0, as
+section 5 of [the licence](LICENSE) provides. There is no CLA.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line naming the commit's author, which `git commit -s` adds. It
+certifies that you wrote the change, or otherwise have the right to submit it under the
+project's licence. The `dco` check fails a pull request with a commit that lacks one; add it
+with `git commit --amend --no-edit -s` for the last commit, or
+`git rebase --signoff origin/main` for several, then `git push --force-with-lease`.
+Dependabot's commits in its own pull requests are exempt. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.
