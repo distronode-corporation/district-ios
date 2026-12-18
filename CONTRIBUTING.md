@@ -158,9 +158,11 @@ leave untested; say so in the pull request.
 
 ## Releases
 
-Contributors do not cut releases. A maintainer pushes a protected `v*` tag matching
-`MARKETING_VERSION` in `project.yml`, and [`release.yml`](.github/workflows/release.yml)
-builds, signs and uploads it to TestFlight; submission for App Review is a separate step
+Contributors do not cut releases. A maintainer runs
+[`release-tag.yml`](.github/workflows/release-tag.yml) from `main` with the version, which
+creates and pushes a signed, protected `v*` tag matching `MARKETING_VERSION` in `project.yml`,
+and [`release.yml`](.github/workflows/release.yml) then builds, signs and uploads it to
+TestFlight; submission for App Review is a separate step
 that runs only with the maintainers' explicit approval. No signing key or store
 credential is stored in this repository or in GitHub. See the README's Releases section.
 

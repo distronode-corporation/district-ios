@@ -1,0 +1,129 @@
+name: Release tag
+
+# Creates a release tag, `vX.Y.Z`, annotated and signed with gitsign: keyless Sigstore
+# signing under this workflow's GitHub OIDC identity, so no signing key exists anywhere and
+# no secret is used. The certificate names this file on refs/heads/main and the issuer
+# https://token.actions.githubusercontent.com, and the signature, with its transparency log
+# entry, is in the tag itself. README.md ("Releases") has the command that verifies one.
+# The tag job is the one district-core-rust's release.yml runs.
+#
+# Run by hand from main once the version bump is merged (CONTRIBUTING.md, "Releases"). A
+# tag pushed with the workflow's own token starts no other workflow, so this one then
+# dispatches release.yml on the new tag, which builds and uploads exactly as a tag push
+# would; submission for review still needs the maintainers' approval, given when submit.yml
+# or release.yml is run with it.
+#
+# The tag ruleset ("release tags: no move, no delete") restricts tag creation, so GitHub
+# Actions needs to be a bypass actor for creation there before this workflow can push.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to tag, as in project.yml's MARKETING_VERSION (X.Y.Z, no v)
+        required: true
+        type: string
+      summary:
+        description: One line for the tag message, after the version (the release in a few words)
+        required: true
+        type: string
+
+# Nothing at the top level; the one job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the tag
+      id-token: write # the OIDC token gitsign exchanges for its signing certificate
+      actions: write # dispatch release.yml on the new tag
+    env:
+      VERSION: ${{ inputs.version }}
+      SUMMARY: ${{ inputs.summary }}
+      # The upstream release, checked against a pinned SHA-256. Move both together, and
+      # with district-core-rust's.
+      GITSIGN_VERSION: 0.18.0
+      GITSIGN_SHA256: 2bc625472a08fea3bb6a57982c7d8b4978d1032251d305ceef3bf2ded0ca4483
+    steps:
+      # The certificate identity README.md tells users to expect is this file on main. A
+      # run from any other ref would sign under another identity.
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run the release tag workflow from main, not $GITHUB_REF."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The version is X.Y.Z and has no tag yet
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::version must be X.Y or X.Y.Z, got '$VERSION'"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::v$VERSION already exists; a tag never moves"
+            exit 1
+          fi
+
+      - name: The version is project.yml's MARKETING_VERSION
+        run: |
+          set -euo pipefail
+          marketing=$(sed -n 's/^[[:space:]]*MARKETING_VERSION: "\([^"]*\)"[[:space:]]*$/\1/p' project.yml)
+          if [ "$marketing" != "$VERSION" ]; then
+            echo "::error::project.yml's MARKETING_VERSION is '$marketing', not $VERSION"
+            exit 1
+          fi
+      - name: The catalogs are the signed-off ones
+        run: python3 scripts/check-fr-signoff.py
+
+      - name: Install gitsign
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/gitsign" \
+            "https://github.com/sigstore/gitsign/releases/download/v${GITSIGN_VERSION}/gitsign_${GITSIGN_VERSION}_linux_amd64"
+          echo "${GITSIGN_SHA256}  $RUNNER_TEMP/gitsign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/gitsign" /usr/local/bin/gitsign
+          gitsign --version
+
+      # Signs the commit this run checked out (main's head when it was dispatched), then
+      # verifies the new tag against the identity users are told to expect before anything
+      # is pushed. GITSIGN_REKOR_MODE=offline embeds the Rekor entry, with its inclusion
+      # proof, in the signature, so verify-tag checks it there instead of searching the log,
+      # which can miss an entry made seconds earlier (district-core-rust's first release).
+      - name: Create the signed tag
+        env:
+          GITSIGN_REKOR_MODE: offline
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config gpg.format x509
+          git config gpg.x509.program gitsign
+          git tag -s -m "$VERSION: $SUMMARY" "v$VERSION" "$GITHUB_SHA"
+          gitsign verify-tag "v$VERSION" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release-tag.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+      - name: Push the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            push origin "refs/tags/v$VERSION"
+
+      - name: Build the release from the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
