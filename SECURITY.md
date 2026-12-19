@@ -14,19 +14,22 @@ device or simulator. A proof of concept is welcome but not required. Never inclu
 real token, session or anyone's personal data; if one is part of the problem, say where
 it appeared, not what it was. Test only against accounts and workspaces that are yours.
 
-Expect an acknowledgement within a few working days. There is no paid bug bounty; what
-you get is credit in the changelog entry for the fix, if you want it.
+Expect an acknowledgement within 2 working days, an assessment within 7 days, and for a
+confirmed vulnerability a fix or a mitigation within 30 days of the report. There is no paid
+bug bounty; what you get is credit in the changelog entry for the fix, if you want it.
 
 ## After you report
 
 The steps are the organization's
 [vulnerability response](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#vulnerability-response):
-acknowledgement within a few working days; an assessment against this file and
-[SECURITY-MODEL.md](SECURITY-MODEL.md) (whether it is in scope, how bad it is, which
-versions it affects), with you kept informed in the private advisory or by email; a fix,
-developed privately while the report is undisclosed, with a test that fails without it, in a
-new App Store release; then a GitHub security advisory and a CHANGELOG entry that credit you,
-unless you ask to stay anonymous.
+acknowledgement within 2 working days; an assessment within 7 days, against this file and
+[SECURITY-MODEL.md](SECURITY-MODEL.md) (whether it is in scope, how bad it is, which versions
+it affects), with you kept informed in the private advisory or by email; for a confirmed
+vulnerability, within 30 days of the report, a fix developed privately while the report is
+undisclosed, with a test that fails without it, in a new App Store release, or, where the fix
+needs longer, a mitigation made available without the vulnerability's details and a date for
+the fix; once the fix is released, a GitHub security advisory and a CHANGELOG entry that
+credit you, unless you ask to stay anonymous.
 
 ## Supported versions
 

@@ -129,6 +129,17 @@ catalogs change between releases. A release whose catalogs changed (French, or E
 French follows) needs the manager's review of the French and a new `signoff.json` before
 it is tagged.
 
+## Dependencies
+
+Swift packages are pinned to an exact version (`exactVersion`) in `project.yml`, and CI fails
+when the versions Xcode resolves differ from it. Dependabot cannot read an XcodeGen project,
+so it proposes only GitHub Actions updates (weekly, once a release is 7 days old, and security
+updates without that wait, once a fixed version exists); the weekly `package-pins.yml`
+workflow keeps one issue listing every Swift package pin that is behind its newest release,
+and each bump is its own pull request. `ci.yml` runs GitHub's dependency review on pull
+requests. Choosing, pinning and tracking a dependency follows the organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
+
 ## Pull requests
 
 Pull requests run [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and all of it
@@ -147,9 +158,11 @@ leave untested; say so in the pull request.
 
 ## Releases
 
-Contributors do not cut releases. A maintainer pushes a protected `v*` tag matching
-`MARKETING_VERSION` in `project.yml`, and [`release.yml`](.github/workflows/release.yml)
-builds, signs and uploads it to TestFlight; submission for App Review is a separate step
+Contributors do not cut releases. A maintainer runs
+[`release-tag.yml`](.github/workflows/release-tag.yml) from `main` with the version, which
+creates and pushes a signed, protected `v*` tag matching `MARKETING_VERSION` in `project.yml`,
+and [`release.yml`](.github/workflows/release.yml) then builds, signs and uploads it to
+TestFlight; submission for App Review is a separate step
 that runs only with the maintainers' explicit approval. No signing key or store
 credential is stored in this repository or in GitHub. See the README's Releases section.
 
@@ -166,6 +179,27 @@ Issues. For anything security-relevant, do not open an issue; see
 
 ## Licence of contributions
 
-By contributing you agree that your contribution is licensed under the Apache License
-2.0, as section 5 of [the licence](LICENSE) provides. There is no CLA and no sign-off
-requirement.
+By contributing you agree that your contribution is licensed under the Apache License 2.0, as
+section 5 of [the licence](LICENSE) provides. There is no CLA.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line that matches the commit author's name and email exactly,
+apart from letter case. A plain `git commit -s` writes one from your git `user.name` and
+`user.email`, so it matches when those are the author's; when they differ, the `dco` check
+fails. A commit someone else wrote needs their sign-off, not yours. It certifies that you wrote
+the change, or otherwise have the right to submit it under the project's licence. The `dco`
+check fails a pull request with a commit that lacks one; to fix your own commits, set
+`user.name` and `user.email` to yours and run
+`git commit --amend --no-edit --allow-empty -s --reset-author` for the last commit, when it is
+the only one without a sign-off, or, when every commit on the branch is yours and none is a
+merge, fix them all, where `<base>` is the base commit the failed check prints: run
+`git fetch https://github.com/distronode-corporation/district-ios.git <base>` (with
+`--unshallow` after `fetch` if your clone is shallow), then
+`git rebase --reapply-cherry-picks --empty=keep --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' <base>`
+(it keeps a commit even when its patch is already upstream, resets the author of every commit
+it replays, and drops merge commits with any change made inside one), then
+`git push --force-with-lease`. Dependabot's commits in its own
+pull requests are exempt, and so is a merge commit that only joins its parents, as GitHub's
+"Update branch" makes. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.
