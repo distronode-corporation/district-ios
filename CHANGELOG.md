@@ -190,10 +190,12 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 
 ### Since 3.4.1
 
-- DistrictCore `exactVersion` 9.2.0 (from 9.0.1). A sign-out after a refused token store write
+- DistrictCore `exactVersion` 9.2.1 (from 9.0.1). A sign-out after a refused token store write
   revokes the live session instead of the spent one on disk, and a login over such a session
-  revokes it; the contract fixtures add the Claudia voice option; swift-crypto 5.2.0 (from
-  5.1.2) comes through the core's exact pin. swift-asn1 stays 1.7.3, which 9.2.0's
+  revokes it; the contract fixtures add the Claudia voice option; the server's error messages
+  add six, five for hosted mail and one for a sending domain set up for hosted mail, in English
+  and French; a path id that is exactly `.` or `..` is refused before any request is sent;
+  swift-crypto 5.2.0 (from 5.1.2) comes through the core's exact pin. swift-asn1 stays 1.7.3, which 9.2.1's
   `Package.resolved` records too. After an account deletion the app now clears the session
   with the core's local-only `forgetDeletedAccount()`, which sends no revoke and leaves an
   earlier sign-out's pending revoke in place, instead of `forget()`.
