@@ -99,6 +99,25 @@ final class DeskReplyKeyTests: XCTestCase {
         XCTAssertEqual(Set(keys).count, 2)
     }
 
+    /// ⛔ A REPLAYED ANSWER IS THE FIRST WRITE'S. The ticket here was resolved after that write,
+    /// so taking the answer's status would show it as waiting again.
+    func testAReplayedAnswerDoesNotBringBackAnOldStatus() async {
+        let transport = SettingsTransport(responses: [
+            (200, Self.thread(status: "open")),
+            (200, Self.replayedReply(status: "waiting")),
+            (200, Self.thread(status: "resolved")),
+        ])
+        let model = Self.model(transport)
+        await model.load()
+
+        model.editDraft("On it.")
+        await model.sendReply()
+
+        XCTAssertEqual(model.ticket?.status, "resolved")
+        XCTAssertEqual(model.draft, "")
+        XCTAssertNil(model.notice)
+    }
+
     // MARK: - Helpers
 
     private static func model(_ transport: SettingsTransport) -> DeskTicketModel {
@@ -116,6 +135,30 @@ final class DeskReplyKeyTests: XCTestCase {
 
     /// The service's answer to a key it has seen, when it has no reply to show.
     private static let replayed = #"{"success":true,"deduplicated":true}"#
+
+    private static let message = #"""
+    {"id":"msg_1","authorType":"team","body":"On it.","createdAt":"2026-09-06T09:45:00.000Z"}
+    """#
+
+    private static func replayedReply(status: String) -> String {
+        #"""
+        {"success":true,"deduplicated":true,"notified":true,"ticket":\#(ticket(status: status)),
+         "message":\#(message)}
+        """#
+    }
+
+    private static func thread(status: String) -> String {
+        #"{"success":true,"ticket":\#(ticket(status: status, messages: #","messages":[]"#))}"#
+    }
+
+    private static func ticket(status: String, messages: String = "") -> String {
+        #"""
+        {"id":"tkt_1","reference":7,"displayReference":"T-7","subject":"Refund not received",
+         "status":"\#(status)","source":"manual","contactId":null,"requesterName":null,
+         "requesterEmail":null,"requesterPhone":null,"createdAt":"2026-09-06T09:41:00.000Z",
+         "updatedAt":"2026-09-06T09:45:00.000Z","resolvedAt":null,"messageCount":1\#(messages)}
+        """#
+    }
 }
 
 /// The idempotency keys of the writes a transport was sent, in order.

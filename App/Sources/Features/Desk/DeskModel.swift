@@ -96,6 +96,11 @@ final class DeskModel {
     /// landing in a human's queue. The sheet disables its controls on this same flag.
     private(set) var creating = false
 
+    /// The ticket whose answer is not in yet, as the service receives it.
+    ///
+    /// ⚠️ SHORTER THAN ``creating``, which also covers the queue's reload after the answer.
+    private(set) var sending: [String]?
+
     @ObservationIgnored private var createKey = DeskRetryKey<[String]>()
 
     /// Why the last submit from the new-ticket form did not go through, or nil.
@@ -186,11 +191,10 @@ final class DeskModel {
     /// ⚠️ ON CLOSE RATHER THAN IN ``startTicket()``, which can run again while a form that
     /// failed is still open, and that form's next submit is still a retry.
     ///
-    /// ⛔ NOT WHILE A TICKET IS ON ITS WAY. The form can be swiped away then, and if that
-    /// ticket's answer is lost, the same words sent from the next form are its retry.
+    /// ⛔ A TICKET STILL ON ITS WAY KEEPS ITS KEY. If its answer is lost, the same words sent
+    /// from the next form are its retry. Every other key goes, a failed draft's included.
     func ticketFormClosed() {
-        guard !creating else { return }
-        createKey.reset()
+        createKey.formClosed(sending: sending)
     }
 
     func select(_ status: DeskTicketStatus?) {
@@ -269,14 +273,17 @@ final class DeskModel {
             requesterEmail: draft.requesterEmail,
             requesterPhone: draft.requesterPhone
         )
+        let fields = draft.sentFields
+        sending = fields
         let result = await desk.createTicket(
             workspaceId: workspaceId,
             draft: content,
-            idempotencyKey: createKey.key(for: draft.sentFields)
+            idempotencyKey: createKey.key(for: fields)
         )
+        sending = nil
         switch result {
         case let .success(creation):
-            createKey.succeeded(draft.sentFields)
+            createKey.succeeded(fields)
             // ⚠️ A DEDUPLICATED CREATE IS A SUCCESS AND SAYS SO. The key already
             // produced a ticket, which is what the key is for; reporting it as a
             // failure would make a retried submit look broken and invite a third.

@@ -112,8 +112,14 @@ final class DeskTicketModel {
         switch result {
         case let .success(.posted(reply)):
             replyKey.succeeded(body)
-            append(reply)
             draft = ""
+            // ⛔ A REPLAYED ANSWER IS AS OLD AS THE FIRST WRITE. Its status may have been
+            // changed since, so the thread is read again rather than given that status.
+            if reply.deduplicated {
+                await reload()
+            } else {
+                append(reply)
+            }
         case .success(.deduplicatedWithoutBody):
             replyKey.succeeded(body)
             notice = DeskCopy.replySentNotShown

@@ -30,8 +30,9 @@ struct DeskRetryKey<Content: Hashable> {
         pending[content] = nil
     }
 
-    /// The form was closed, so whatever is written next is new.
-    mutating func reset() {
-        pending = [:]
+    /// The form was closed, so whatever is written next is new, except for `content`: a
+    /// write still on its way, whose answer can yet be lost.
+    mutating func formClosed(sending content: Content?) {
+        pending = pending.filter { $0.key == content }
     }
 }
