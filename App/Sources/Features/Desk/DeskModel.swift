@@ -96,7 +96,7 @@ final class DeskModel {
     /// landing in a human's queue. The sheet disables its controls on this same flag.
     private(set) var creating = false
 
-    @ObservationIgnored private var createKey = DeskRetryKey<DeskTicketDraft>()
+    @ObservationIgnored private var createKey = DeskRetryKey<[String]>()
 
     /// Why the last submit from the new-ticket form did not go through, or nil.
     ///
@@ -181,6 +181,14 @@ final class DeskModel {
         return true
     }
 
+    /// The new-ticket form closed, so a later form with the same words is a new ticket.
+    ///
+    /// ⚠️ ON CLOSE RATHER THAN IN ``startTicket()``, which can run again while a form that
+    /// failed is still open, and that form's next submit is still a retry.
+    func ticketFormClosed() {
+        createKey.reset()
+    }
+
     func select(_ status: DeskTicketStatus?) {
         filter = status
     }
@@ -228,7 +236,7 @@ final class DeskModel {
     ///
     /// ⛔ THE SAME DRAFT SENT AGAIN AFTER A FAILURE KEEPS ITS IDEMPOTENCY KEY, so a create whose
     /// answer was lost does not open a second ticket. A changed draft, and any draft after a
-    /// success, gets a new key. See ``DeskRetryKey``.
+    /// success or in a reopened form, gets a new key. See ``DeskRetryKey``.
     ///
     /// ⛔ NOTHING RETRIES THIS BY ITSELF. The service's check on the key is fail-open, so a
     /// resend during an outage can put a second ticket in a human's queue.
@@ -260,11 +268,11 @@ final class DeskModel {
         let result = await desk.createTicket(
             workspaceId: workspaceId,
             draft: content,
-            idempotencyKey: createKey.key(for: content)
+            idempotencyKey: createKey.key(for: draft.sentFields)
         )
         switch result {
         case let .success(creation):
-            createKey.succeeded()
+            createKey.reset()
             // ⚠️ A DEDUPLICATED CREATE IS A SUCCESS AND SAYS SO. The key already
             // produced a ticket, which is what the key is for; reporting it as a
             // failure would make a retried submit look broken and invite a third.
@@ -295,6 +303,13 @@ struct DeskComposerState {
     var requesterName = ""
     var requesterEmail = ""
     var requesterPhone = ""
+
+    /// The fields as the service receives them, blanks around them removed, which is what
+    /// makes two submits the same ticket.
+    var sentFields: [String] {
+        [subject, message, requesterName, requesterEmail, requesterPhone]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
 
     var trimmedSubject: String {
         subject.trimmingCharacters(in: .whitespacesAndNewlines)

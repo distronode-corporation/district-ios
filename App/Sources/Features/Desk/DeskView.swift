@@ -73,7 +73,7 @@ struct DeskView: View {
         .toolbar { toolbar }
         .task { await model.load() }
         .districtRefreshable { await model.load() }
-        .sheet(isPresented: $composing) {
+        .sheet(isPresented: $composing, onDismiss: { model.ticketFormClosed() }) {
             DeskComposeSheet(model: model)
                 .districtSheetBackground()
         }

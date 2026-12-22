@@ -93,6 +93,37 @@ final class DeskModelCreateTests: XCTestCase {
         XCTAssertEqual(Set(keys).count, 3)
     }
 
+    func testBlanksAroundAFieldKeepTheKey() async throws {
+        let transport = SettingsTransport(responses: [(500, "{}"), (500, "{}")])
+        let model = Self.model(transport)
+        var spaced = Self.draft
+        spaced.requesterEmail = "ada@example.com "
+        var clean = Self.draft
+        clean.requesterEmail = "ada@example.com"
+
+        _ = await model.createTicket(spaced)
+        _ = await model.createTicket(clean)
+
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 2)
+        XCTAssertEqual(Set(keys).count, 1, "both send the same ticket")
+    }
+
+    /// ⚠️ A FORM THAT WAS CLOSED IS OVER. The same words typed into the next one are a new
+    /// ticket, and an old key would make the service drop it.
+    func testAReopenedFormGetsANewKey() async throws {
+        let transport = SettingsTransport(responses: [(500, "{}"), (500, "{}")])
+        let model = Self.model(transport)
+
+        _ = await model.createTicket(Self.draft)
+        model.ticketFormClosed()
+        _ = await model.createTicket(Self.draft)
+
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 2)
+        XCTAssertEqual(Set(keys).count, 2)
+    }
+
     // MARK: - Helpers
 
     private static func model(_ transport: some HTTPTransport) -> DeskModel {

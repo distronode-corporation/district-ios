@@ -41,6 +41,22 @@ final class DeskReplyKeyTests: XCTestCase {
         XCTAssertEqual(Set(keys).count, 2)
     }
 
+    func testGoingBackToTheFirstWordsKeepsTheirKey() async throws {
+        let transport = SettingsTransport(responses: [(500, "{}"), (500, "{}"), (500, "{}")])
+        let model = Self.model(transport)
+
+        for words in ["On it.", "On it today.", "On it."] {
+            model.editDraft(words)
+            await model.sendReply()
+        }
+
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertEqual(keys.first, keys.last)
+        XCTAssertNotEqual(keys[0], keys[1])
+        XCTAssertEqual(keys, keys.map { $0.lowercased() })
+    }
+
     /// ⚠️ "OK" TWICE IS TWO REPLIES. A key kept past a success would drop the second.
     func testTheSameWordsAfterASuccessAreANewReply() async throws {
         let transport = SettingsTransport(responses: [
