@@ -22,8 +22,15 @@ struct DeskRetryKey<Content: Hashable> {
         return key
     }
 
-    /// A write succeeded or its form was closed, so the next one is new even when it says
-    /// the same.
+    /// `content` was written, so the next write is new even when it says the same.
+    ///
+    /// ⛔ THIS CONTENT ONLY. Another one that failed may have been written too, and still
+    /// needs its key.
+    mutating func succeeded(_ content: Content) {
+        pending[content] = nil
+    }
+
+    /// The form was closed, so whatever is written next is new.
     mutating func reset() {
         pending = [:]
     }

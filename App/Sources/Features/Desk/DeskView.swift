@@ -76,6 +76,8 @@ struct DeskView: View {
         .sheet(isPresented: $composing, onDismiss: { model.ticketFormClosed() }, content: {
             DeskComposeSheet(model: model)
                 .districtSheetBackground()
+                // A failure is shown in the form, so the form stays until the answer is in.
+                .interactiveDismissDisabled(model.creating)
         })
         .sheet(isPresented: $settingsOpen) {
             // ⚠️ RELOADS ON DISMISS, because the settings sheet is the only place the

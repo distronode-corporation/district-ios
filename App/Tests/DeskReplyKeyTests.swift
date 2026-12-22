@@ -9,6 +9,28 @@ import XCTest
 /// same key, so a customer does not get one reply twice.
 @MainActor
 final class DeskReplyKeyTests: XCTestCase {
+    /// ⛔ THE OTHER TEXT MAY HAVE BEEN POSTED TOO. One reply going through says nothing about it.
+    func testASuccessKeepsTheKeyOfAnotherFailedText() async throws {
+        let transport = SettingsTransport(responses: [
+            (500, "{}"),
+            (500, "{}"),
+            (200, Self.replayed),
+            (500, "{}"),
+            (500, "{}"),
+        ])
+        let model = Self.model(transport)
+
+        for text in ["On it.", "On it today.", "On it.", "On it today."] {
+            model.editDraft(text)
+            await model.sendReply()
+        }
+
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 4)
+        XCTAssertEqual(keys[1], keys[3])
+        XCTAssertEqual(Set(keys).count, 2)
+    }
+
     func testTheSameWordsKeepTheirKeyAfterALostAnswer() async throws {
         let transport = SettingsTransport(responses: [(500, "{}"), (200, Self.replayed), (500, "{}")])
         let model = Self.model(transport)

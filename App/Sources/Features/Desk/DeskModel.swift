@@ -185,7 +185,11 @@ final class DeskModel {
     ///
     /// ⚠️ ON CLOSE RATHER THAN IN ``startTicket()``, which can run again while a form that
     /// failed is still open, and that form's next submit is still a retry.
+    ///
+    /// ⛔ NOT WHILE A TICKET IS ON ITS WAY. The form can be swiped away then, and if that
+    /// ticket's answer is lost, the same words sent from the next form are its retry.
     func ticketFormClosed() {
+        guard !creating else { return }
         createKey.reset()
     }
 
@@ -272,7 +276,7 @@ final class DeskModel {
         )
         switch result {
         case let .success(creation):
-            createKey.reset()
+            createKey.succeeded(draft.sentFields)
             // ⚠️ A DEDUPLICATED CREATE IS A SUCCESS AND SAYS SO. The key already
             // produced a ticket, which is what the key is for; reporting it as a
             // failure would make a retried submit look broken and invite a third.

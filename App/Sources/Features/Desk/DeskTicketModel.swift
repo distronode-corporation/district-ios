@@ -111,11 +111,11 @@ final class DeskTicketModel {
         )
         switch result {
         case let .success(.posted(reply)):
-            replyKey.reset()
+            replyKey.succeeded(body)
             append(reply)
             draft = ""
         case .success(.deduplicatedWithoutBody):
-            replyKey.reset()
+            replyKey.succeeded(body)
             notice = DeskCopy.replySentNotShown
             draft = ""
             await reload()
