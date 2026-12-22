@@ -116,7 +116,7 @@ final class DeskTicketModel {
             // ⛔ A REPLAYED ANSWER IS AS OLD AS THE FIRST WRITE. Its status may have been
             // changed since, so the thread is read again rather than given that status.
             if reply.deduplicated {
-                await reload()
+                await rereadAfterReply()
             } else {
                 append(reply)
             }
@@ -124,7 +124,7 @@ final class DeskTicketModel {
             replyKey.succeeded(body)
             notice = DeskCopy.replySentNotShown
             draft = ""
-            await reload()
+            await rereadAfterReply()
         case let .failure(error):
             // ⚠️ THE DRAFT SURVIVES A FAILURE. Losing a typed reply because the request
             // failed would be two losses for one fault.
@@ -157,6 +157,19 @@ final class DeskTicketModel {
             thread = .ready(detail)
         case let .failure(error):
             thread = .failed(FailureText.from(error))
+        }
+    }
+
+    /// Read the thread again for a reply that was posted and cannot be shown from its answer.
+    ///
+    /// ⛔ A FAILED READ LEAVES THE THREAD THAT WAS ON SCREEN and says that the reply was sent.
+    /// A failure in its place would hide that, and the reply would be typed again.
+    private func rereadAfterReply() async {
+        let shown = thread
+        await reload()
+        if ticket == nil {
+            thread = shown
+            notice = DeskCopy.replySentNotShown
         }
     }
 

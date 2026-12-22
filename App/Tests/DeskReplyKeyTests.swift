@@ -118,6 +118,25 @@ final class DeskReplyKeyTests: XCTestCase {
         XCTAssertNil(model.notice)
     }
 
+    /// ⚠️ THE REPLY IS POSTED WHATEVER THE NEXT READ SAYS. A failure screen instead of the thread
+    /// would hide that, and the reply would be typed again under a new key.
+    func testAReplayedAnswerIsConfirmedWhenTheThreadCannotBeRead() async {
+        let transport = SettingsTransport(responses: [
+            (200, Self.thread(status: "open")),
+            (200, Self.replayedReply(status: "waiting")),
+            (500, "{}"),
+        ])
+        let model = Self.model(transport)
+        await model.load()
+
+        model.editDraft("On it.")
+        await model.sendReply()
+
+        XCTAssertEqual(model.ticket?.status, "open", "the thread stays on screen")
+        XCTAssertEqual(model.draft, "")
+        XCTAssertEqual(model.notice, DeskCopy.replySentNotShown)
+    }
+
     // MARK: - Helpers
 
     private static func model(_ transport: SettingsTransport) -> DeskTicketModel {
