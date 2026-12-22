@@ -91,10 +91,12 @@ final class DeskModel {
     ///
     /// ⛔ THE SINGLE-FLIGHT GUARD FOR ``createTicket(_:)``, ON THE MODEL RATHER THAN THE
     /// SHEET. Two taps (or a tap and a Cmd-Return) can dispatch two submits before a
-    /// re-render disables the button, and each mints its own idempotency key, so only
-    /// a check here, before the first `await`, stops a second ticket landing in a
-    /// human's queue. The sheet disables its controls on this same flag.
+    /// re-render disables the button. The service's check on the idempotency key is
+    /// fail-open, so a check here, before the first `await`, is what stops a second ticket
+    /// landing in a human's queue. The sheet disables its controls on this same flag.
     private(set) var creating = false
+
+    @ObservationIgnored private var createKey = DeskRetryKey<DeskTicketDraft>()
 
     /// Why the last submit from the new-ticket form did not go through, or nil.
     ///
@@ -224,12 +226,12 @@ final class DeskModel {
 
     /// Raise a ticket on a customer's behalf.
     ///
-    /// ⛔ THE IDEMPOTENCY KEY IS MINTED HERE, PER SUBMIT, AND MUST NOT BE HOISTED INTO
-    /// A STORED PROPERTY. A key held across submits swallows the SECOND ticket as a
-    /// duplicate; a key minted per RENDER is no key at all. One tap, one key.
+    /// ⛔ THE SAME DRAFT SENT AGAIN AFTER A FAILURE KEEPS ITS IDEMPOTENCY KEY, so a create whose
+    /// answer was lost does not open a second ticket. A changed draft, and any draft after a
+    /// success, gets a new key. See ``DeskRetryKey``.
     ///
-    /// ⛔ NOTHING RETRIES THIS. The server's claim is Redis-backed and fail-open, so a
-    /// resend during an outage puts a second ticket in a human's queue.
+    /// ⛔ NOTHING RETRIES THIS BY ITSELF. The service's check on the key is fail-open, so a
+    /// resend during an outage can put a second ticket in a human's queue.
     ///
     /// ⚠️ THE DRAFT IS NOT CLEARED HERE. ``DeskComposerState`` owns it and the view
     /// clears it on a confirmed success, so a failed submit leaves what was typed on
@@ -244,23 +246,25 @@ final class DeskModel {
         creating = true
         defer { creating = false }
         composeFailure = nil
+        // ⚠️ THE THREE REQUESTER BOXES GO OVER AS TYPED. The repository trims each
+        // to nil, because the route permits them ABSENT and not present-and-empty
+        // — an empty `requesterEmail` fails `.email()` and takes the whole request
+        // down. Trimming here as well would be a second copy of that rule.
+        let content = DeskTicketDraft(
+            subject: draft.trimmedSubject,
+            message: draft.trimmedMessage,
+            requesterName: draft.requesterName,
+            requesterEmail: draft.requesterEmail,
+            requesterPhone: draft.requesterPhone
+        )
         let result = await desk.createTicket(
             workspaceId: workspaceId,
-            // ⚠️ THE THREE REQUESTER BOXES GO OVER AS TYPED. The repository trims each
-            // to nil, because the route permits them ABSENT and not present-and-empty
-            // — an empty `requesterEmail` fails `.email()` and takes the whole request
-            // down. Trimming here as well would be a second copy of that rule.
-            draft: DeskTicketDraft(
-                subject: draft.trimmedSubject,
-                message: draft.trimmedMessage,
-                requesterName: draft.requesterName,
-                requesterEmail: draft.requesterEmail,
-                requesterPhone: draft.requesterPhone
-            ),
-            idempotencyKey: UUID().uuidString
+            draft: content,
+            idempotencyKey: createKey.key(for: content)
         )
         switch result {
         case let .success(creation):
+            createKey.succeeded()
             // ⚠️ A DEDUPLICATED CREATE IS A SUCCESS AND SAYS SO. The key already
             // produced a ticket, which is what the key is for; reporting it as a
             // failure would make a retried submit look broken and invite a third.

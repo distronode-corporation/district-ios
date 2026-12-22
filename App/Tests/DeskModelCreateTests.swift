@@ -7,9 +7,9 @@ import XCTest
 
 /// Raising a Desk ticket on a customer's behalf.
 ///
-/// ⛔ ONE TICKET PER SUBMIT, WHATEVER THE TAPS. Each call mints its own idempotency
-/// key and the server's claim is fail-open, so a second call that reaches the wire is
-/// a second ticket in a human's queue. A disabled button does not stop two taps
+/// ⛔ ONE TICKET PER SUBMIT, WHATEVER THE TAPS. The service's check on the
+/// idempotency key is fail-open, so a second call that reaches the wire can be a second
+/// ticket in a human's queue. A disabled button does not stop two taps
 /// dispatched before a re-render; ``DeskModel/createTicket(_:)`` has to.
 @MainActor
 final class DeskModelCreateTests: XCTestCase {
@@ -48,6 +48,49 @@ final class DeskModelCreateTests: XCTestCase {
         XCTAssertTrue(first)
         XCTAssertTrue(second)
         XCTAssertEqual(transport.requests.filter { $0.method == .post }.count, 2)
+    }
+
+    /// ⛔ A CREATE WHOSE ANSWER WAS LOST IS SENT AGAIN UNDER THE SAME KEY, which is how the
+    /// service knows it already has the ticket.
+    func testTheSameDraftKeepsItsKeyAcrossFailures() async throws {
+        let transport = SettingsTransport(responses: [
+            (500, "{}"),
+            (500, "{}"),
+            (200, #"{"success":true,"deduplicated":true}"#),
+            (200, Self.queue),
+        ])
+        let model = Self.model(transport)
+
+        let first = await model.createTicket(Self.draft)
+        let second = await model.createTicket(Self.draft)
+        let third = await model.createTicket(Self.draft)
+
+        XCTAssertEqual([first, second, third], [false, false, true])
+        XCTAssertEqual(model.notice, DeskCopy.createDeduplicated)
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertEqual(Set(keys).count, 1, "every attempt carries the first one's key")
+    }
+
+    func testAChangedDraftAndADraftAfterASuccessGetNewKeys() async throws {
+        let transport = SettingsTransport(responses: [
+            (500, "{}"),
+            (200, Self.created),
+            (200, Self.queue),
+            (200, Self.created),
+            (200, Self.queue),
+        ])
+        let model = Self.model(transport)
+        var changed = Self.draft
+        changed.requesterName = "Ada"
+
+        _ = await model.createTicket(Self.draft)
+        _ = await model.createTicket(changed)
+        _ = await model.createTicket(changed)
+
+        let keys = try DeskRequestKeys.sent(transport)
+        XCTAssertEqual(keys.count, 3)
+        XCTAssertEqual(Set(keys).count, 3)
     }
 
     // MARK: - Helpers

@@ -25,9 +25,9 @@ enum DeskThreadState {
 /// stamps `resolvedAt` while reopening clears it — all server-side, so the row that
 /// comes back carries facts the request did not.
 ///
-/// ⛔ NOTHING HERE IS RETRIED. A resent reply appends a second message to a customer's
-/// thread; the idempotency key is minted per submit and is the only protection, and it
-/// is fail-open server-side.
+/// ⛔ NOTHING HERE IS RETRIED BY ITSELF. A resent reply could append a second message to a
+/// customer's thread, so a person sends it again, and ``DeskRetryKey`` gives the same words
+/// the same idempotency key. The service's check on it is fail-open.
 @MainActor
 @Observable
 final class DeskTicketModel {
@@ -48,11 +48,16 @@ final class DeskTicketModel {
 
     private let desk: DeskRepository
     private let workspaceId: String
+    @ObservationIgnored private var replyKey = DeskRetryKey<String>()
 
     /// ⛔ THE CONTAINER'S ONE REPOSITORY. See the ⛔ on
     /// ``DeskModel/init(container:workspaceId:role:)``.
-    init(container: AppContainer, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
-        desk = container.desk
+    convenience init(container: AppContainer, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
+        self.init(desk: container.desk, workspaceId: workspaceId, ticketId: ticketId, role: role)
+    }
+
+    init(desk: DeskRepository, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
+        self.desk = desk
         self.workspaceId = workspaceId
         self.ticketId = ticketId
         canWrite = WorkspaceRole.allowsMutation(role)
@@ -102,14 +107,15 @@ final class DeskTicketModel {
             workspaceId: workspaceId,
             ticketId: ticketId,
             message: body,
-            // ⛔ PER SUBMIT. A key held across submits swallows the second reply.
-            idempotencyKey: UUID().uuidString
+            idempotencyKey: replyKey.key(for: body)
         )
         switch result {
         case let .success(.posted(reply)):
+            replyKey.succeeded()
             append(reply)
             draft = ""
         case .success(.deduplicatedWithoutBody):
+            replyKey.succeeded()
             notice = DeskCopy.replySentNotShown
             draft = ""
             await reload()
