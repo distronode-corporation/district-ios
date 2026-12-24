@@ -29,6 +29,7 @@ final class BackgroundRingTests: XCTestCase {
 
     override func tearDown() async throws {
         IncomingCallHost.model = appsOwnModel
+        UITestSession.inProcess = nil
     }
 
     /// ⛔ `init` ALONE. A launch for a push has no scene, so `body` and `onAppear` never run.
@@ -156,6 +157,48 @@ final class BackgroundRingTests: XCTestCase {
         XCTAssertEqual(tasks.ended, tasks.begun)
     }
 
+    /// ⚠️ iOS may take the time back first. It is given back once, and the call rings on.
+    func testTheCallKeepsRingingWhenTheBackgroundTimeRunsOut() async {
+        let refresh = HeldRefreshClient()
+        let tasks = FakeBackgroundTasks()
+        let store = InMemoryTokenStore(session: Self.session)
+        IncomingCallHost.model = model(provider: provider, store: store, refresh: refresh, backgroundTasks: tasks)
+
+        push(Self.ring("call_1"))
+        provider.answer()
+        await waitUntil { refresh.isWaiting }
+        tasks.expireAll()
+        XCTAssertEqual(tasks.ended, tasks.begun)
+
+        refresh.answer()
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(tasks.begun.count, 1)
+        XCTAssertEqual(tasks.ended, tasks.begun, "ended once, not again when the lookup is done")
+        XCTAssertTrue(provider.ended.isEmpty)
+        XCTAssertEqual(IncomingCallHost.model?.state.phase, .ringing)
+    }
+
+    func testTheCallersNameIsShownOnceTheSessionAnswers() async throws {
+        let container = try await signedIn(FixtureTransport([
+            "/api/district/calls/call_1": .json("""
+            {"success":true,"call":{"id":"call_1","type":"inbound","number":"+15555550100",\
+            "from":"+15555550100","status":"ringing","duration":"0s","time":"t","aiSummary":"",\
+            "transcript":"","callerName":"Ada Lovelace","summary":"","createdAt":"2026-10-06T14:30:00.000Z"}}
+            """),
+        ]))
+        let tasks = FakeBackgroundTasks()
+        let calls = CallStack(provider: provider)
+        IncomingCallHost.model = IncomingCallModel(container: container, calls: calls, backgroundTasks: tasks)
+
+        push(Self.ring("call_1"))
+        provider.answer()
+        await waitUntil { !provider.names.isEmpty }
+        XCTAssertEqual(provider.names, ["Ada Lovelace"])
+        XCTAssertEqual(IncomingCallHost.model?.caller?.name, "Ada Lovelace")
+        XCTAssertEqual(tasks.ended, tasks.begun)
+        XCTAssertEqual(IncomingCallHost.model?.state.phase, .ringing)
+    }
+
     // MARK: - Support
 
     private static let session = PersistedSession(
@@ -178,6 +221,23 @@ final class BackgroundRingTests: XCTestCase {
             coordinator: TokenRefreshCoordinator(store: store, refreshClient: refresh),
             backgroundTasks: backgroundTasks
         )
+    }
+
+    /// A container signed in as the snapshot session, once its bearer is available.
+    private func signedIn(_ transport: FixtureTransport) async throws -> AppContainer {
+        UITestSession.inProcess = ScreenSnapshotTestCase.session
+        let container = try AppContainer(
+            baseURL: XCTUnwrap(URL(string: "https://ring.invalid")),
+            transport: transport
+        )
+        for _ in 0 ..< 200 {
+            if case .available = await container.coordinator.accessToken() {
+                return container
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("the session was never adopted")
+        return container
     }
 
     private static func ring(_ callId: String) -> [String: String] {
@@ -244,6 +304,7 @@ private final class StubPushPayload: PKPushPayload {
 private final class RecordingCallProvider: CallProvider {
     private(set) var reported: [UUID] = []
     private(set) var ended: [UUID: CXCallEndedReason] = [:]
+    private(set) var names: [String?] = []
     private var waiting: [@Sendable ((any Error)?) -> Void] = []
 
     func answer(_ error: (any Error)? = nil) {
@@ -265,7 +326,9 @@ private final class RecordingCallProvider: CallProvider {
         waiting.append(completion)
     }
 
-    func reportCall(with _: UUID, updated _: CXCallUpdate) {}
+    func reportCall(with _: UUID, updated update: CXCallUpdate) {
+        names.append(update.localizedCallerName)
+    }
 
     func reportCall(with UUID: UUID, endedAt _: Date?, reason endedReason: CXCallEndedReason) {
         ended[UUID] = endedReason
