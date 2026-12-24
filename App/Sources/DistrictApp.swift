@@ -76,6 +76,9 @@ struct DistrictApp: App {
         // background with no scene to hand over the new activity's update token, which only an
         // observer set up at launch receives. See ``CallLiveActivities/adoptRunning()``.
         container.liveActivities.adoptRunning()
+        // ⛔ AND HERE FOR AN INCOMING CALL: its VoIP push launches a closed app in the background
+        // with no scene, and iOS ends an app that does not report the call. See ``IncomingCallHost``.
+        IncomingCallHost.model = incoming
     }
 
     var body: some Scene {
@@ -113,7 +116,6 @@ struct DistrictApp: App {
                 // ``IncomingCallHost``.
                 .onAppear {
                     appDelegate.adopt(registrar: push)
-                    IncomingCallHost.model = incoming
                 }
         }
         // ⚠️ THE HARDWARE KEYBOARD'S MENU. Every command reads what the signed-in shell

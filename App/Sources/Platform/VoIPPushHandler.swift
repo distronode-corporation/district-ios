@@ -161,12 +161,10 @@ final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
             return
         }
         let event = PushPayload.parse(userInfo: payload.dictionaryPayload)
-        Task { @MainActor in
-            incoming.incomingPush(uuid: UUID(), event: event) {
-                // ⚠️ AFTER CALLKIT'S ANSWER, NEVER BEFORE. Calling it first tells iOS this
-                // app is done with a push it has not acted on yet.
-                completion()
-            }
+        incoming.incomingPush(uuid: UUID(), event: event) {
+            // ⚠️ AFTER CALLKIT'S ANSWER, NEVER BEFORE. Calling it first tells iOS this
+            // app is done with a push it has not acted on yet.
+            completion()
         }
     }
 }
