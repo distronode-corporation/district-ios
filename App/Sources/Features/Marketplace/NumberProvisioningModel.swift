@@ -75,8 +75,18 @@ final class NumberProvisioningModel {
 
     private(set) var registrationWrite: NumberWriteState = .idle
 
+    /// ⛔ ONE STATE PER NUMBER, READ THROUGH ``numberWrite(for:)``. Shared, a release whose answer
+    /// was lost took the controls away from every other number too, under a failure that was
+    /// not theirs.
+    ///
     /// ⚠️ Internal for the reason on ``verify``.
-    var numberWrite: NumberWriteState = .idle
+    var numberWrites: [String: NumberWriteState] = [:]
+
+    /// The numbers released while this screen was open. ⛔ THEIR CONTROLS STAY GONE, whatever the
+    /// list still says; the view reloads the owned list when one is added.
+    ///
+    /// ⚠️ Internal for the reason on ``verify``.
+    var releasedNumbers: Set<String> = []
 
     /// ⚠️ Internal for the reason on ``verify``.
     var carrierWrite: NumberWriteState = .idle
@@ -149,8 +159,8 @@ final class NumberProvisioningModel {
     /// destructive control's gate quietly always-true. The nil case is handled by the caller.
     private func armed(for confirmation: NumberConfirmation) -> Bool {
         switch confirmation {
-        case .release:
-            numberWrite.isArmed
+        case let .release(phoneNumber):
+            isArmed(phoneNumber: phoneNumber)
         case .submitRegistration:
             registrationWrite.isArmed
         case .a2p, .tfv:
