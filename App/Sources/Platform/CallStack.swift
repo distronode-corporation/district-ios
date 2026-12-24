@@ -246,11 +246,12 @@ final class CallStack {
     let microphone: any MicrophoneAccess
 
     /// - Parameter microphone: the permission seam. ⚠️ The live one everywhere but a test.
-    init(microphone: any MicrophoneAccess = LiveMicrophoneAccess()) {
+    /// - Parameter provider: CallKit's. ⚠️ nil everywhere but a test; see ``CallKitBridge``.
+    init(microphone: any MicrophoneAccess = LiveMicrophoneAccess(), provider: (any CallProvider)? = nil) {
         let audio = AudioSessionCoordinator()
         self.audio = audio
         self.microphone = microphone
-        callKit = CallKitBridge(audio: audio)
+        callKit = CallKitBridge(audio: audio, provider: provider)
     }
 
     /// Build the engine for one call and hand back everything it will report.

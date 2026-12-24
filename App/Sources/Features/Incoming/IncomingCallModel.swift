@@ -98,8 +98,9 @@ final class IncomingCallModel: LiveCallControls {
     var timeoutTask: Task<Void, Never>?
     private var identityTask: Task<Void, Never>?
 
-    init(container: AppContainer) {
-        calls = container.callStack
+    /// - Parameter calls: ⚠️ the container's everywhere but a test, which records CallKit.
+    init(container: AppContainer, calls: CallStack? = nil) {
+        self.calls = calls ?? container.callStack
         inbound = container.inboundCalls
         callLog = container.calls
         declines = IncomingCallDeclineSender(inbound: container.inboundCalls)
@@ -111,24 +112,24 @@ final class IncomingCallModel: LiveCallControls {
     /// A VoIP push arrived. ⛔ THE CALL IS REPORTED TO CALLKIT BEFORE ANYTHING
     /// ELSE, INCLUDING BEFORE THE PAYLOAD IS READ.
     ///
-    /// Apple's rule is absolute: an app that declares the `voip` background mode
-    /// and receives a VoIP push without reporting a call is terminated, and
-    /// repeated offences stop the pushes being delivered at all. So the report
-    /// comes first and every other outcome — a payload this build cannot read, a
-    /// call already in progress, a signed-out handset — is expressed by ENDING the
-    /// call that was reported rather than by not reporting one.
+    /// Apple's rule is absolute (see ``VoIPPushHandler``), so the report comes first and every
+    /// other outcome — a payload this build cannot read, a call already in progress, a signed-out
+    /// handset — is expressed by ENDING the call that was reported rather than by not reporting one.
     ///
-    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL AND IS NOT TREATED AS ONE. The OS
-    /// declines (Do Not Disturb, a cellular call in progress) more often than it
-    /// fails, and ``CallKitBridge/reportIncomingCall(uuid:handle:)`` says so; the
-    /// ring is still driven so a foregrounded app can answer it.
+    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL (``CallKitBridge/reportIncomingCall(uuid:handle:answered:)``);
+    /// the ring is still driven so a foregrounded app can answer it.
     ///
-    /// - Parameter event: what the payload turned out to mean, or nil for anything
-    ///   this build cannot act on. ⚠️ PARSED BY THE CALLER because
-    ///   ``PushPayload/parse(userInfo:)`` lives in the module that has tests for
-    ///   it; see the ⚠️ on `VoIPPushHandler.receive`.
-    func incomingPush(uuid: UUID, event: PushEvent?) async {
-        try? await calls.callKit.reportIncomingCall(uuid: uuid)
+    /// - Parameter event: what the payload means, or nil for anything this build cannot
+    ///   act on. ⚠️ PARSED BY THE CALLER; see the ⚠️ on `VoIPPushHandler.receive`.
+    /// - Parameter handled: runs once, when the OS has answered.
+    func incomingPush(uuid: UUID, event: PushEvent?, handled: @escaping @MainActor @Sendable () -> Void) {
+        calls.callKit.reportIncomingCall(uuid: uuid) { [self] in
+            reported(uuid: uuid, event: event)
+            handled()
+        }
+    }
+
+    private func reported(uuid: UUID, event: PushEvent?) {
         guard case let .incomingCall(workspaceId, callId)? = event else {
             // ⛔ A PAYLOAD THIS BUILD CANNOT READ STILL COSTS A REPORTED CALL, so
             // it is ended immediately rather than left ringing at nothing. `failed`
@@ -377,7 +378,7 @@ final class IncomingCallModel: LiveCallControls {
     private func perform(_ command: IncomingCallCommand) async {
         switch command {
         // ⚠️ ALREADY DONE, AND DONE EARLIER THAN THIS MODEL EXISTS TO DO IT.
-        // ``incomingPush(uuid:userInfo:)`` reports the call to CallKit before it
+        // ``incomingPush(uuid:event:handled:)`` reports the call to CallKit before it
         // parses the payload, because Apple's rule is about the PUSH rather than
         // about the state machine. ⛔ There is no notification of our own to draw:
         // CallKit's native screen IS the ring on this platform, unlike Android

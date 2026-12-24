@@ -13,7 +13,7 @@ import PushKit
 ///
 /// ⛔ A VoIP PUSH THAT DOES NOT REPORT A CALL TERMINATES THE APP. Apple's rule for
 /// an app declaring the `voip` background mode is absolute, and repeated offences
-/// stop the pushes being delivered at all — so ``IncomingCallModel/incomingPush(uuid:event:)``
+/// stop the pushes being delivered at all — so ``IncomingCallModel/incomingPush(uuid:event:handled:)``
 /// reports the call BEFORE it looks at what the push said, and every other outcome
 /// (a payload this build cannot read, a call already in progress, a signed-out
 /// handset) is expressed by ending the call that was reported.
@@ -24,33 +24,20 @@ import PushKit
 /// rejected and an alert sent to this one is not delivered. They are registered
 /// against different `kind` rows — see ``PushTokenKind``.
 ///
-/// ⚠️ THE REGISTRY IS CREATED AT LAUNCH BUT THE OWNER ARRIVES WITH THE FIRST
-/// RENDER, so a push can land before there is anywhere to send it. That window is
-/// tiny (a cold launch builds the scene before the run loop is idle enough to
-/// deliver) and it is buffered rather than trusted: ``pending`` holds what arrives
-/// early and ``adopt(incoming:)`` drains it. ⛔ Nothing in that window can report a
-/// call, because the one `CXProvider` lives on ``AppContainer``; if a device proof
-/// ever shows a termination here, the fix is to move the registry's creation to
-/// the adoption rather than to widen the buffer.
+/// ⛔ NO PUSH EVER WAITS FOR A VIEW. A push that starts a closed app launches it in the
+/// background with no scene, so nothing on screen may be part of the path: the owner comes
+/// from ``IncomingCallHost``, which `DistrictApp.init` fills before the registry exists.
 ///
-/// ⚠️ `@MainActor` WITH THE REGISTRY'S QUEUE SET TO `.main`, which is what makes
-/// `MainActor.assumeIsolated` in each callback sound. The two lines move together.
+/// ⛔ `@MainActor` WITH THE REGISTRY'S QUEUE SET TO `.main` (``makeRegistry()``, the only place
+/// that makes one), which is what makes `MainActor.assumeIsolated` in each callback sound. It
+/// is also what lets a push be reported to CallKit INSIDE the callback, before it returns, with
+/// no hop to another queue. The push callback checks the queue rather than assuming it.
 /// The callbacks are declared `nonisolated` for the reason ``CallKitBridge``'s are:
 /// `PKPushRegistryDelegate` is not annotated in every SDK, and a main-actor method
 /// cannot satisfy a nonisolated requirement under Swift 6.
 @MainActor
 final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
-    /// A push that arrived before an owner did. ⚠️ See the ⚠️ on the type.
-    private struct PendingPush {
-        let uuid: UUID
-        let event: PushEvent?
-        let completion: () -> Void
-    }
-
-    private weak var incoming: IncomingCallModel?
     private weak var registrar: PushRegistrar?
-
-    private var pending: [PendingPush] = []
 
     /// The last PushKit token, held until an owner can register it.
     ///
@@ -63,15 +50,13 @@ final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
 
     // MARK: - Adoption
 
-    /// Learn about the one ``IncomingCallModel``, and hand it anything already
-    /// ringing.
-    func adopt(incoming: IncomingCallModel) {
-        self.incoming = incoming
-        let buffered = pending
-        pending = []
-        for push in buffered {
-            deliver(push, to: incoming)
-        }
+    /// The registry that delivers to this handler. ⚠️ The caller retains it. See the ⛔ on the
+    /// type for the queue.
+    func makeRegistry() -> PKPushRegistry {
+        let registry = PKPushRegistry(queue: .main)
+        registry.delegate = self
+        registry.desiredPushTypes = [.voIP]
+        return registry
     }
 
     /// Learn about the one ``PushRegistrar``, and hand it a token that arrived
@@ -133,6 +118,7 @@ final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
         for type: PKPushType,
         completion: @escaping () -> Void
     ) {
+        dispatchPrecondition(condition: .onQueue(.main))
         nonisolated(unsafe) let payload = payload
         nonisolated(unsafe) let completion = completion
         let isVoIP = type == .voIP
@@ -148,6 +134,10 @@ final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
         registrar?.voipTokenReceived(token)
     }
 
+    /// ⛔ THE REPORT IS MADE BEFORE THIS RETURNS, NEVER FROM A `Task`. Apple: "your
+    /// implementation of this method must report notifications of type voIP to the CallKit
+    /// framework". A task would start only after PushKit's callback had returned.
+    ///
     /// ⚠️ THE PAYLOAD IS PARSED BEFORE THE CALL IS REPORTED, WHICH IS NOT A
     /// VIOLATION OF THE "REPORT FIRST" RULE. ``PushPayload/parse(userInfo:)`` is a
     /// pure dictionary walk with no I/O and no suspension point; what the rule
@@ -165,25 +155,29 @@ final class VoIPPushHandler: NSObject, PKPushRegistryDelegate {
             completion()
             return
         }
-        let push = PendingPush(
-            uuid: UUID(),
-            event: PushPayload.parse(userInfo: payload.dictionaryPayload),
-            completion: completion
-        )
-        guard let incoming else {
-            pending.append(push)
+        guard let incoming = IncomingCallHost.model else {
+            assertionFailure("DistrictApp.init fills IncomingCallHost before the registry exists")
+            completion()
             return
         }
-        deliver(push, to: incoming)
-    }
-
-    private func deliver(_ push: PendingPush, to incoming: IncomingCallModel) {
-        nonisolated(unsafe) let push = push
+        let event = PushPayload.parse(userInfo: payload.dictionaryPayload)
         Task { @MainActor in
-            await incoming.incomingPush(uuid: push.uuid, event: push.event)
-            // ⚠️ AFTER THE REPORT, NEVER BEFORE. Calling it first tells iOS this
-            // app is done with a push it has not acted on yet.
-            push.completion()
+            incoming.incomingPush(uuid: UUID(), event: event) {
+                // ⚠️ AFTER CALLKIT'S ANSWER, NEVER BEFORE. Calling it first tells iOS this
+                // app is done with a push it has not acted on yet.
+                completion()
+            }
         }
     }
+}
+
+/// Where a push finds the app's one ``IncomingCallModel``.
+///
+/// ⛔ A PROCESS-WIDE SLOT, FILLED IN `DistrictApp.init`, for the reason ``AppIntentHost`` is one:
+/// a push can launch the app in the background with no scene, and `init` is what runs on every
+/// launch. Both pushes about a ring read it: the ring (``VoIPPushHandler``) and its cancel
+/// (``AppDelegate``).
+@MainActor
+enum IncomingCallHost {
+    static var model: IncomingCallModel?
 }

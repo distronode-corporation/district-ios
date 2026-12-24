@@ -353,7 +353,7 @@ final class SuperviseModel {
     /// ⚠️ AN INBOUND CALL'S CALLER NUMBER WHEN IT HAS ONE, else the call log's own label for the
     /// call (an outbound row's `from` is the workspace's own line). ⛔ Never the call id: it
     /// would write a meaningless string into the system call log
-    /// (``CallKitBridge/reportIncomingCall(uuid:handle:)``).
+    /// (``CallKitBridge/reportIncomingCall(uuid:handle:answered:)``).
     static func handle(for call: CallSummary) -> String {
         let number = call.direction == "inbound" ? CallerIdentity.resolved(call.from) : nil
         return number ?? CallDisplay(call).callerLabel

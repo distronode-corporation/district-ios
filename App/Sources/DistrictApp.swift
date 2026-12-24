@@ -96,28 +96,24 @@ struct DistrictApp: App {
                 // network call unless there is genuinely a token to chase. It
                 // does not gate the UI: `.task` runs after the first render.
                 .task { await container.drainPendingRevoke() }
-                // ⛔ `onAppear` RATHER THAN `.task`, BECAUSE THIS ONE RACES A PUSH.
-                // `.task` runs after the first render; `onAppear` runs with it, and
-                // a VoIP push that beats even that is buffered by ``VoIPPushHandler``.
-                // ⛔ THE ONE PLACE THE DELEGATE LEARNS ABOUT EITHER OBJECT, AND IT
+                // ⛔ THE ONE PLACE THE DELEGATE LEARNS ABOUT THE REGISTRAR, AND IT
                 // GOES THROUGH THE ADAPTOR'S OWN INSTANCE, never through a cast of
                 // `UIApplication.shared.delegate as? AppDelegate`. ⛔ THAT CAST FAILS:
                 // measured on an iPhone XS Max, iOS 18.7.10, the delegate does not
                 // cast to `AppDelegate`, so a fallback that returned silently on it
-                // would leave a device token going nowhere and a VoIP push with
-                // nothing to ring, in the SHIPPING configuration and not only in a
+                // would leave a device token going nowhere, in the
+                // SHIPPING configuration and not only in a
                 // preview or a test host. A fallback that never succeeds is worse
                 // than none: it is indistinguishable from a feature that does not
                 // exist. `appDelegate` is non-optional — the adaptor guarantees the
                 // instance — so there is no failure branch to be quiet about.
                 //
-                // ⚠️ ABOVE THE SESSION GATE, unlike the notification wiring on
-                // `ShellView`, because a ring must be reported to CallKit on a
-                // handset whose session has not resolved. Reading the adaptor
-                // inside `body` is exactly what SwiftUI promises; `init()` is not.
+                // ⚠️ Reading the adaptor inside `body` is exactly what SwiftUI promises;
+                // `init()` is not. ⛔ So an incoming call does not depend on it: see
+                // ``IncomingCallHost``.
                 .onAppear {
                     appDelegate.adopt(registrar: push)
-                    appDelegate.adopt(incoming: incoming)
+                    IncomingCallHost.model = incoming
                 }
         }
         // ⚠️ THE HARDWARE KEYBOARD'S MENU. Every command reads what the signed-in shell
