@@ -100,6 +100,32 @@ final class DevicesModelMarginTests: ScreenSnapshotTestCase {
         XCTAssertEqual(transport.requested.filter { $0 == "GET \(Self.listPath)" }.count, 1)
     }
 
+    /// A launch before the first unlock can leave the settings empty, and with them the
+    /// installation's id, while the session is there: this phone is the one the session names.
+    func testThisPhoneIsTheOneTheStoredSessionNames() async throws {
+        let transport = FixtureTransport([
+            Self.listPath: .fixture("district-devices"),
+            Self.revokePath: .fixture("district-device-revoke"),
+        ])
+        let app = try await container(transport)
+        await app.coordinator.adopt(Self.session.tokens, deviceId: "device-contract-ios-2")
+        XCTAssertNotEqual(app.deviceId, "device-contract-ios-2")
+
+        let model = DevicesModel(container: app)
+        await model.load()
+        XCTAssertEqual(model.thisDeviceId, "device-contract-ios-2")
+        let signsOut = await model.revoke(deviceId: "device-contract-ios-2")
+        XCTAssertTrue(signsOut)
+    }
+
+    /// With no session to read, it is the installation's own id.
+    func testWithoutAStoredSessionThisPhoneIsTheInstallation() async throws {
+        let app = try await container(FixtureTransport([:]))
+        await app.coordinator.forget()
+        let id = await app.sessionDeviceId()
+        XCTAssertEqual(id, app.deviceId)
+    }
+
     /// A refused revoke keeps the rows on screen and says why beside them.
     func testARefusedRevokeKeepsTheRows() async throws {
         let (model, _) = try await model([Self.revokePath: .json(Self.refused, status: 500)])

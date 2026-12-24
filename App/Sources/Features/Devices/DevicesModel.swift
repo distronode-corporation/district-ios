@@ -41,10 +41,9 @@ enum DevicesListState {
 /// would leave the user staring at a device list that no longer contains them,
 /// which is the confusing half of both outcomes.
 ///
-/// ⚠️ THE INSTALLATION ID IS READ ONCE, HERE, FROM THE CONTAINER. Reading it can
-/// WRITE — ``DeviceIdentity/current(defaults:)`` mints and stores a UUID on first
-/// call — and a model constructed per navigation is the wrong place for that. The
-/// container already read it at launch; this copies the value.
+/// ⚠️ THE ID OF THIS PHONE COMES FROM THE CONTAINER, AND WITH EACH LIST FROM THE STORED
+/// SESSION. After a launch before the first unlock the settings can still read as empty, and
+/// the installation's id with them, while the session is there (``UserDefaultsInstallationLedger``).
 @MainActor
 @Observable
 final class DevicesModel {
@@ -75,11 +74,13 @@ final class DevicesModel {
     /// handsets on one account produce two identical-looking rows; deciding by
     /// name is a coin flip on exactly the account where getting it wrong signs out
     /// the phone you are holding and leaves the lost one live.
-    let thisDeviceId: String
+    private(set) var thisDeviceId: String
 
+    private let container: AppContainer
     private let devices: DevicesRepository
 
     init(container: AppContainer) {
+        self.container = container
         devices = container.devices
         thisDeviceId = container.deviceId
     }
@@ -94,6 +95,8 @@ final class DevicesModel {
         if !refreshing {
             list = .loading
         }
+        // ⛔ BEFORE THE ROWS, which are compared with it as soon as they are drawn.
+        thisDeviceId = await container.sessionDeviceId()
         switch await devices.list() {
         case let .success(rows):
             list = .ready(rows)

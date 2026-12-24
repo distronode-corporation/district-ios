@@ -87,6 +87,50 @@ final class BackgroundRingTests: XCTestCase {
         XCTAssertEqual(provider.ended[provider.reported[0]], .remoteEnded)
     }
 
+    /// CallKit answers a report when it likes, so the caller can hang up first. The call never rings.
+    func testACancelBeforeCallKitAnswersEndsTheCallWithoutARing() async {
+        let tasks = FakeBackgroundTasks()
+        IncomingCallHost.model = model(provider: provider, backgroundTasks: tasks)
+        push(Self.ring("call_1"))
+        _ = await IncomingCallHost.model?.ringCancelled(Self.callEnded)
+        XCTAssertTrue(provider.ended.isEmpty, "CallKit has not answered yet")
+
+        provider.answer()
+        await waitUntil { !provider.ended.isEmpty }
+        XCTAssertEqual(provider.ended, [provider.reported[0]: .remoteEnded])
+        XCTAssertNil(IncomingCallHost.model?.callUUID)
+        XCTAssertEqual(IncomingCallHost.model?.state.phase, .idle)
+        XCTAssertTrue(tasks.begun.isEmpty, "nothing is looked up for it")
+        await theNextCallRings()
+    }
+
+    /// ⚠️ THE CANCEL'S TASK IS STARTED AFTER CALLKIT'S ANSWER AND BEFORE THE RING'S, and the main actor
+    /// runs them in that order. The two checks in it prove that it ran in between.
+    func testACancelJustAfterCallKitsAnswerEndsTheRing() async {
+        push(Self.ring("call_1"))
+        provider.answer()
+        await Task { @MainActor in
+            XCTAssertNotNil(IncomingCallHost.model?.callUUID, "CallKit has answered")
+            XCTAssertEqual(IncomingCallHost.model?.state.phase, .idle, "the ring is not set yet")
+            _ = await IncomingCallHost.model?.ringCancelled(Self.callEnded)
+        }.value
+
+        await waitUntil { !provider.ended.isEmpty }
+        await waitUntil { IncomingCallHost.model?.state.phase == .idle }
+        XCTAssertEqual(provider.ended, [provider.reported[0]: .remoteEnded])
+        XCTAssertNil(IncomingCallHost.model?.callUUID)
+        await theNextCallRings()
+    }
+
+    /// ⛔ MATCHED ON THE CALL: a cancel for another one that comes too early stops nothing.
+    func testAnEarlyCancelForAnotherCallLeavesTheRing() async {
+        push(Self.ring("call_2"))
+        _ = await IncomingCallHost.model?.ringCancelled(Self.callEnded)
+        provider.answer()
+        await waitUntil { IncomingCallHost.model?.state.phase == .ringing }
+        XCTAssertTrue(provider.ended.isEmpty)
+    }
+
     func testASecondPushDuringARingIsReportedAndLeavesTheFirstRinging() async {
         push(Self.ring("call_1"))
         provider.answer()
@@ -146,8 +190,7 @@ final class BackgroundRingTests: XCTestCase {
         await waitUntil { refresh.isWaiting }
         XCTAssertEqual(tasks.begun.count, 1)
 
-        let cancel = RingCancel(workspaceId: "ws_1", callId: "call_1", reason: .callEnded)
-        _ = await IncomingCallHost.model?.ringCancelled(cancel)
+        _ = await IncomingCallHost.model?.ringCancelled(Self.callEnded)
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(provider.ended.count, 1)
         XCTAssertTrue(tasks.ended.isEmpty)
@@ -238,6 +281,17 @@ final class BackgroundRingTests: XCTestCase {
         }
         XCTFail("the session was never adopted")
         return container
+    }
+
+    private static let callEnded = RingCancel(workspaceId: "ws_1", callId: "call_1", reason: .callEnded)
+
+    /// The call that was cancelled left nothing behind.
+    private func theNextCallRings() async {
+        push(Self.ring("call_2"))
+        provider.answer()
+        await waitUntil { IncomingCallHost.model?.state.phase == .ringing }
+        XCTAssertEqual(IncomingCallHost.model?.state.callID?.rawValue, "call_2")
+        XCTAssertEqual(provider.ended.count, 1)
     }
 
     private static func ring(_ callId: String) -> [String: String] {

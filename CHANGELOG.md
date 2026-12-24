@@ -219,9 +219,11 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 - An incoming call reaches CallKit when it finds the app closed (#208). The push handler gets the
   call model at the app's start instead of from the first screen, which a launch in the
   background does not have, and reports the call before PushKit's callback returns. A ring the
-  server stops is stopped on such a launch too. Not yet checked on an iPhone.
+  server stops is stopped on such a launch too, also when it is stopped before CallKit has
+  answered the report. Not yet checked on an iPhone.
 - A phone woken before its first unlock after a restart keeps its session, and the app reads it
-  again after the unlock. A call rings before that unlock but cannot be connected yet.
+  again after the unlock. A call rings before that unlock but cannot be connected yet. The
+  Devices screen marks this phone by the id its session was signed in with.
   When a call starts a refresh of the session, the refresh is kept alive in the background until
   it has its answer, also when the caller hangs up first.
 - Desk: a reply or a new ticket sent again after a failure keeps its idempotency key, so the

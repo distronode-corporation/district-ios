@@ -45,6 +45,11 @@ final class AppContainer {
         installationId()
     }
 
+    /// The id the stored session was signed in with, which is what the server lists this phone under.
+    func sessionDeviceId() async -> String {
+        await (try? store.read())?.deviceId ?? deviceId
+    }
+
     private let installationId: () -> String
 
     /// The one origin this client talks to.
@@ -452,11 +457,8 @@ final class AppContainer {
 
         analytics = AnalyticsRepository(client: api)
         scheduling = SchedulingRepository(client: api)
-        // ⛔ AN UNKNOWN OP IS A PROGRAMMER ERROR: THE CLIENT'S CATALOGUE AND THE
-        // SERVER'S HAVE DIVERGED. It traps in a debug build so whoever caused it
-        // finds it, and does nothing in release, where the screen shows the generic
-        // sentence instead. The package takes this as a required argument; see its
-        // initialiser.
+        // ⛔ AN UNKNOWN OP IS A PROGRAMMER ERROR: THE CLIENT'S CATALOGUE AND THE SERVER'S HAVE DIVERGED.
+        // It traps in a debug build; in release the screen shows the generic sentence instead.
         schedulingAdmin = SchedulingAdminRepository(client: api) { op in
             assertionFailure("The server does not know the scheduling admin op '\(op.rawValue)'.")
         }
@@ -491,10 +493,8 @@ final class AppContainer {
         support = SupportRepository(client: api)
         desk = DeskRepository(client: api)
 
-        // ⚠️ THE ONE THING HERE THAT IS NOT BUILT FROM `api`, because it holds no
-        // credential and makes no request: it is CallKit plus the device's audio
-        // session. It is cheap to construct (a `CXProvider` and a coordinator) and
-        // it registers nothing with the OS until a call is started or reported.
+        // ⚠️ THE ONE THING HERE THAT IS NOT BUILT FROM `api`: CallKit plus the device's audio session. It
+        // registers nothing with the OS until a call is started or reported.
         callStack = CallStack(microphone: microphone)
     }
 }
