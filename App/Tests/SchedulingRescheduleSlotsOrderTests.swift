@@ -27,6 +27,37 @@ final class SchedulingRescheduleSlotsOrderTests: XCTestCase {
         XCTAssertEqual(Self.starts(model), ["2026-09-22T09:00:00Z"])
     }
 
+    /// The first day's answer lands after the second day is picked and before its read starts.
+    func testPickingADayEndsTheReadStillOut() async throws {
+        let transport = ParityTransport()
+        transport.on(.post, Self.route, 200, Self.slots("2026-09-21T09:00:00Z"))
+        let first = try Self.firstDay()
+        let model = Self.model(transport, startingFrom: first)
+        let gate = transport.hold(.post, Self.route)
+        let older = Task { await model.loadSlots() }
+        while transport.requests.isEmpty {
+            await Task.yield()
+        }
+
+        model.editDay(first.addingTimeInterval(24 * 60 * 60))
+        gate.open()
+        await older.value
+        guard case .loading = model.slots else {
+            return XCTFail("the first day's answer is on screen: \(model.slots)")
+        }
+    }
+
+    /// A change within the day starts no read, so it must not wait for one.
+    func testAChangeWithinTheDayKeepsItsTimes() async throws {
+        let transport = ParityTransport()
+        transport.on(.post, Self.route, 200, Self.slots("2026-09-21T09:00:00Z"))
+        let first = try Self.firstDay()
+        let model = Self.model(transport, startingFrom: first)
+        await model.loadSlots()
+        model.editDay(first.addingTimeInterval(60))
+        XCTAssertEqual(Self.starts(model), ["2026-09-21T09:00:00Z"])
+    }
+
     // MARK: - Fixtures
 
     private static let route = "/scheduling/admin"
@@ -34,16 +65,8 @@ final class SchedulingRescheduleSlotsOrderTests: XCTestCase {
     /// The first day's read is held, the second day is picked, read and a time of it chosen, and
     /// only then does the first one answer.
     private static func pickTwoDays(_ transport: ParityTransport) async throws -> SchedulingBookingRescheduleModel {
-        let first = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-21T12:00:00Z"))
-        let model = SchedulingBookingRescheduleModel(
-            admin: SchedulingAdminRepository(client: ParityFixtures.client(transport), reportUnknownOp: { _ in }),
-            workspaceId: "ws-1",
-            bookingId: "bk-1",
-            eventTypeSlug: "intro",
-            timezone: "America/Toronto",
-            startingFrom: first,
-            onSaved: { _ in }
-        )
+        let first = try firstDay()
+        let model = Self.model(transport, startingFrom: first)
         let gate = transport.hold(.post, route)
         let older = Task { await model.loadSlots() }
         while transport.requests.isEmpty {
@@ -59,6 +82,25 @@ final class SchedulingRescheduleSlotsOrderTests: XCTestCase {
         await older.value
         XCTAssertEqual(transport.requests.count, 2)
         return model
+    }
+
+    private static func firstDay() throws -> Date {
+        try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-21T12:00:00Z"))
+    }
+
+    private static func model(
+        _ transport: ParityTransport,
+        startingFrom first: Date
+    ) -> SchedulingBookingRescheduleModel {
+        SchedulingBookingRescheduleModel(
+            admin: SchedulingAdminRepository(client: ParityFixtures.client(transport), reportUnknownOp: { _ in }),
+            workspaceId: "ws-1",
+            bookingId: "bk-1",
+            eventTypeSlug: "intro",
+            timezone: "America/Toronto",
+            startingFrom: first,
+            onSaved: { _ in }
+        )
     }
 
     private static func slots(_ start: String) -> String {

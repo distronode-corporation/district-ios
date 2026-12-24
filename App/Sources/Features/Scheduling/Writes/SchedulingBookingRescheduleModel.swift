@@ -103,8 +103,16 @@ final class SchedulingBookingRescheduleModel {
     /// ⛔ CLEARS THE SELECTION, ALWAYS. A start chosen on Tuesday is not a start on
     /// Wednesday, and leaving it set is how a confirm button stays enabled against
     /// a slot that is no longer on screen.
+    ///
+    /// ⚠️ A NEW DAY ALSO ENDS THE READ STILL OUT, as ``loadSlots()`` only follows with the sheet's
+    /// next update. A change within the day must not: no read follows it.
     func editDay(_ value: Date) {
+        let previous = dayKey
         day = value
+        if dayKey != previous {
+            slotsRead += 1
+            slots = .loading
+        }
         selectedStart = nil
         selectionRejected = nil
     }
