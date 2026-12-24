@@ -63,6 +63,7 @@ actor KeychainTokenStore: TokenStore {
     private static let sessionAccount = "native-session"
     private static let pendingAccount = "native-refresh-pending"
     private static let revokeAccount = "native-revoke-pending"
+    private static let probeAccount = "protected-data-probe"
 
     let service: String
 
@@ -193,6 +194,34 @@ actor KeychainTokenStore: TokenStore {
         try items.delete(account: Self.revokeAccount)
     }
 
+    // ── Before the first unlock ──────────────────────────────────────────────
+
+    /// Whether data "cannot be accessed after a restart until the device has been unlocked once"
+    /// can be read now.
+    ///
+    /// ⛔ ASKED OF AN ITEM OF ITS OWN, NOT OF THE SESSION, because "there is no such item" says
+    /// nothing about the lock: with no session stored, a locked Keychain and an empty one look
+    /// alike. So the probe is written when it is not there, with this store's accessibility.
+    ///
+    /// - It can be read, or written: yes.
+    /// - `errSecInteractionNotAllowed`: no, the phone is locked and has not been unlocked yet.
+    /// - ⚠️ Any other error: also no. It is not known, and the one caller
+    ///   (``UserDefaultsInstallationLedger``) clears a session on a yes.
+    static func canReadProtectedData(items: (any KeychainItemBackend)? = nil) -> Bool {
+        let items = items ?? SecItemKeychainBackend(
+            service: defaultService,
+            accessGroup: KeychainAccessGroups.privateGroup
+        )
+        do {
+            if try items.load(account: probeAccount) == nil {
+                try items.save(Data("1".utf8), account: probeAccount)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // ── Keychain ─────────────────────────────────────────────────────────────
 
     /// The identity of one item. ⚠️ Used for reads, writes and deletes alike, so
@@ -318,13 +347,7 @@ struct SecItemKeychainBackend: KeychainItemBackend {
     /// delete and the add would lose a refresh token that was perfectly good,
     /// costing a re-login for no reason.
     func save(_ data: Data, account: String) throws {
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            // Restated on every write so an item created by an earlier build
-            // with a laxer class is corrected rather than inherited.
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-
+        let attributes = Self.attributes(for: data)
         let updated = SecItemUpdate(query(account: account) as CFDictionary, attributes as CFDictionary)
         if updated == errSecSuccess {
             return
@@ -335,6 +358,18 @@ struct SecItemKeychainBackend: KeychainItemBackend {
         request.merge(attributes) { _, new in new }
         let added = SecItemAdd(request as CFDictionary, nil)
         guard added == errSecSuccess else { throw KeychainTokenStoreError.status(added) }
+    }
+
+    /// What every item is written with. ⛔ ONE CLASS FOR ALL OF THEM: the answer of
+    /// ``KeychainTokenStore/canReadProtectedData(items:)`` holds for the session only because its
+    /// own item has the session's class.
+    static func attributes(for data: Data) -> [String: Any] {
+        [
+            kSecValueData as String: data,
+            // Restated on every write so an item created by an earlier build
+            // with a laxer class is corrected rather than inherited.
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
     }
 
     func delete(account: String) throws {

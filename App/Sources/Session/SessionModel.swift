@@ -133,6 +133,14 @@ final class SessionModel {
         }
     }
 
+    /// The app came forward. ⚠️ ONLY ``AuthPhase/unavailable(_:)`` is asked again: a phone restarted
+    /// and not yet unlocked cannot read the session, and the person who has unlocked it since
+    /// should find the app signed in, not a "try again".
+    func cameForward() async {
+        guard case .unavailable = phase else { return }
+        await refreshPhase()
+    }
+
     func signIn() async {
         isBusy = true
         defer { isBusy = false }
