@@ -47,6 +47,9 @@ final class SchedulingBookingRescheduleModel {
     /// ``SchedulingBookingCancelModel/reasonRejected``'s reason.
     private(set) var selectionRejected: String?
 
+    /// The newest ``loadSlots()``, the only one whose answer counts.
+    private var slotsRead = 0
+
     private let admin: SchedulingAdminRepository
     private let workspaceId: String
     private let bookingId: String
@@ -117,7 +120,13 @@ final class SchedulingBookingRescheduleModel {
     /// list rather than a 404, so an empty day is not evidence the slug was
     /// understood — which is why the caller is required to pass a slug the booking
     /// itself carried.
+    ///
+    /// ⛔ ONLY THE NEWEST READ IS SHOWN. The sheet starts one per day picked and an older one
+    /// can answer last: its times would sit under the day on screen, and choosing one would
+    /// move the booking to the other day.
     func loadSlots() async {
+        slotsRead += 1
+        let read = slotsRead
         slots = .loading
         selectedStart = nil
         let key = dayKey
@@ -129,8 +138,10 @@ final class SchedulingBookingRescheduleModel {
                 to: key,
                 tz: timezone
             )
+            guard read == slotsRead else { return }
             slots = .ready(answer.slots)
         } catch {
+            guard read == slotsRead else { return }
             slots = .failed(SchedulingFailureCopy.text(forAny: error))
         }
     }

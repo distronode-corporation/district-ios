@@ -199,6 +199,9 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   `Package.resolved` records too. After an account deletion the app now clears the session
   with the core's local-only `forgetDeletedAccount()`, which sends no revoke and leaves an
   earlier sign-out's pending revoke in place, instead of `forget()`.
+- Reschedule a booking: the times on screen are always the picked day's. Picking a second day before
+  the first one's times had arrived could leave the first day's times under it, and choosing one
+  moved the booking to that day (district-macos#214).
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
