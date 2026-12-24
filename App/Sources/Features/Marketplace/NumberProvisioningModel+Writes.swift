@@ -21,6 +21,21 @@ import Foundation
 extension NumberProvisioningModel {
     // MARK: - A number the workspace already holds
 
+    /// What the last write to `phoneNumber` did, and to no other number.
+    func numberWrite(for phoneNumber: String) -> NumberWriteState {
+        numberWrites[phoneNumber] ?? .idle
+    }
+
+    /// Whether any number's write is in flight.
+    var isNumberWriteRunning: Bool {
+        numberWrites.values.contains(where: \.isRunning)
+    }
+
+    /// Whether `phoneNumber`'s own controls may be pressed: never once it has been released.
+    func isArmed(phoneNumber: String) -> Bool {
+        !releasedNumbers.contains(phoneNumber) && numberWrite(for: phoneNumber).isArmed
+    }
+
     /// Reapply this number's routing.
     ///
     /// ⚠️ IDEMPOTENT, SO NO CONFIRMATION AND A FAILURE MAY RE-ARM. The route writes the same
@@ -31,13 +46,13 @@ extension NumberProvisioningModel {
     /// number-level webhooks over a trunk-bound DID, because that degrade is a state change
     /// dressed as a no-op that answers 200.
     func configure(phoneNumber: String) async {
-        guard canProvision, numberWrite.isArmed else { return }
-        numberWrite = .running
+        guard canProvision, isArmed(phoneNumber: phoneNumber) else { return }
+        numberWrites[phoneNumber] = .running
         switch await repository.configureNumber(workspaceId: workspaceId, phoneNumber: phoneNumber) {
         case .success:
-            numberWrite = .done(MarketplaceCopy.configureDone)
+            numberWrites[phoneNumber] = .done(MarketplaceCopy.configureDone)
         case let .failure(error):
-            numberWrite = .failed(FailureText.from(error), .after(error, .idempotent))
+            numberWrites[phoneNumber] = .failed(FailureText.from(error), .after(error, .idempotent))
         }
     }
 
@@ -57,19 +72,20 @@ extension NumberProvisioningModel {
     /// ``NumberWriteResubmit`` is safe here — the second attempt is also free — and why the
     /// wording must not claim the release failed.
     func release(phoneNumber: String) async {
-        guard canProvision, numberWrite.isArmed else { return }
+        guard canProvision, isArmed(phoneNumber: phoneNumber) else { return }
         confirmation = nil
-        numberWrite = .running
+        numberWrites[phoneNumber] = .running
         switch await repository.releaseNumber(workspaceId: workspaceId, phoneNumber: phoneNumber) {
         case let .success(response):
             let warnings = response.warningLines
-            numberWrite = .done(
+            releasedNumbers.insert(phoneNumber)
+            numberWrites[phoneNumber] = .done(
                 warnings.isEmpty
                     ? MarketplaceCopy.releaseDone
                     : ([MarketplaceCopy.releaseWarningEyebrow] + warnings).joined(separator: " ")
             )
         case let .failure(error):
-            numberWrite = .failed(FailureText.from(error), .after(error, .once))
+            numberWrites[phoneNumber] = .failed(FailureText.from(error), .after(error, .once))
         }
     }
 

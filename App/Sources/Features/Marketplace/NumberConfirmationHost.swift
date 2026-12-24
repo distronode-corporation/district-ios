@@ -38,7 +38,7 @@ struct NumberConfirmationHost: View {
         }
         // ⛔ A WRITE IN FLIGHT CANNOT BE SWIPED AWAY. It has nowhere else to report its
         // outcome, and on this surface the outcome may be an irreversible release.
-        .interactiveDismissDisabled(model.numberWrite.isRunning || model.carrierWrite.isRunning)
+        .interactiveDismissDisabled(model.isNumberWriteRunning || model.carrierWrite.isRunning)
     }
 
     @ViewBuilder
@@ -57,7 +57,7 @@ struct NumberConfirmationHost: View {
                 description: MarketplaceCopy.releaseConfirmBody(phoneNumber),
                 submitLabel: MarketplaceCopy.releaseConfirmAction,
                 variant: .destructive,
-                state: model.numberWrite,
+                state: model.numberWrite(for: phoneNumber),
                 onSubmit: { Task { await model.release(phoneNumber: phoneNumber) } },
                 onClose: { model.dismissConfirmation() }
             )
