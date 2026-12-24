@@ -219,6 +219,8 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   server stops is stopped on such a launch too. Not yet checked on an iPhone.
 - A phone woken before its first unlock after a restart keeps its session, and the app reads it
   again after the unlock. A call rings before that unlock but cannot be connected yet.
+  When a call starts a refresh of the session, the refresh is kept alive in the background until
+  it has its answer, also when the caller hangs up first.
 
 ## [3.4.1] - 2026-12-10
 

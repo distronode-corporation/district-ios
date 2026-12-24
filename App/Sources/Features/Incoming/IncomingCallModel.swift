@@ -1,3 +1,4 @@
+import DistrictAuthCore
 import DistrictCall
 import DistrictData
 import DistrictModel
@@ -62,7 +63,7 @@ final class IncomingCallModel: LiveCallControls {
     }
 
     // ⚠️ MODULE-VISIBLE RATHER THAN `private`, ALONG WITH ``callUUID``, the three
-    // tasks, ``apply(_:)`` and ``nowMilliseconds()``, BECAUSE THE BACKGROUND TASKS
+    // tasks and ``apply(_:)``, BECAUSE THE BACKGROUND TASKS
     // THAT DRIVE THEM LIVE IN `IncomingCallTasks.swift` AND SWIFT'S `private` IS
     // FILE-SCOPED. Same trade `DialerModel` already made for `DialerTasks.swift`; it
     // is a `file_length` consequence, not an invitation. ⛔ `state` did NOT widen: its
@@ -70,8 +71,8 @@ final class IncomingCallModel: LiveCallControls {
     // produced. Widen nothing else without the same test.
     let calls: CallStack
     private let inbound: InboundCallRepository
-    /// ⚠️ The call LOG, not ``calls``, which is the live call. See ``AppContainer/callStack``.
-    private let callLog: CallsRepository
+    /// Is there a session, and who is calling. See ``IncomingCallLookup``.
+    private let lookup: IncomingCallLookup
     /// A person's decline, sent once. See ``IncomingCallDeclineSender``.
     private let declines: IncomingCallDeclineSender
     /// The call's Live Activity: started once CallKit has the ring. See ``CallLiveActivities``.
@@ -98,11 +99,21 @@ final class IncomingCallModel: LiveCallControls {
     var timeoutTask: Task<Void, Never>?
     private var identityTask: Task<Void, Never>?
 
-    /// - Parameter calls: ⚠️ the container's everywhere but a test, which records CallKit.
-    init(container: AppContainer, calls: CallStack? = nil) {
+    /// ⚠️ Everything but `container` is for a test, which records CallKit and answers for the session.
+    init(
+        container: AppContainer,
+        calls: CallStack? = nil,
+        coordinator: TokenRefreshCoordinator? = nil,
+        backgroundTasks: any BackgroundTaskScheduling = UIKitBackgroundTasks()
+    ) {
         self.calls = calls ?? container.callStack
         inbound = container.inboundCalls
-        callLog = container.calls
+        let session = coordinator ?? container.coordinator
+        lookup = IncomingCallLookup(
+            calls: container.calls,
+            accessToken: { await session.accessToken() },
+            backgroundTasks: backgroundTasks
+        )
         declines = IncomingCallDeclineSender(inbound: container.inboundCalls)
         liveActivities = container.liveActivities
     }
@@ -282,12 +293,17 @@ final class IncomingCallModel: LiveCallControls {
         // ⛔ LAST, AND IT MAY NEVER MOVE AHEAD OF THE REPORT OR THE GUARDS ABOVE. ⚠️ The capture is
         // STRONG for the reason the claim above is; ``release()`` cancels it. See ``IncomingCallIdentity``.
         caller = nil
-        identityTask = Task { @MainActor [self] in
-            let found = await IncomingCallIdentity.lookUp(callLog, workspace: workspace, call: call)
-            guard let found, callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
-            caller = found
-            liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
-            calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+        identityTask = lookup.start(workspace: workspace, call: call) { [self] answer in
+            guard callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
+            switch answer {
+            case .noSession:
+                guard session == .unknown else { return }
+                endForNoSession()
+            case let .caller(found):
+                caller = found
+                liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
+                calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+            }
         }
     }
 
@@ -340,15 +356,6 @@ final class IncomingCallModel: LiveCallControls {
     private func endForNoSession() {
         guard callUUID != nil, !state.phase.isEnded, state.phase != .idle else { return }
         Task { await apply(IncomingCallEnding.noSession) }
-    }
-
-    /// ⛔ AN ABSOLUTE REQUEST MEETS A TOGGLE EVENT, so it is applied only when the
-    /// two disagree. Feeding it unconditionally would double-flip whenever the OS
-    /// and this app already agreed.
-    private func mute(desiredMuted: Bool) async {
-        guard let media = state.media else { return }
-        guard media.microphoneEnabled == desiredMuted else { return }
-        await apply(.muteToggled)
     }
 
     // MARK: - The one sink
@@ -489,12 +496,5 @@ final class IncomingCallModel: LiveCallControls {
         case let .failure(error):
             await apply(.answerRejected(.refused(message: FailureText.from(error).message)))
         }
-    }
-
-    /// ⚠️ THE WALL CLOCK, BECAUSE THE REDUCER'S BOUND IS A TIMESTAMP RATHER THAN A
-    /// COUNTDOWN — which is what lets the timeout be tested on Linux with no
-    /// sleeping task. See ``IncomingCallState/ringStartedAtMilliseconds``.
-    static func nowMilliseconds() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
     }
 }

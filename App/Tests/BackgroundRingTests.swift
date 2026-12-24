@@ -1,6 +1,8 @@
 import CallKit
 @testable import DistrictAI
+import DistrictAuthCore
 import DistrictCall
+import DistrictModel
 import PushKit
 import UIKit
 import XCTest
@@ -22,7 +24,7 @@ final class BackgroundRingTests: XCTestCase {
 
     override func setUp() async throws {
         appsOwnModel = IncomingCallHost.model
-        IncomingCallHost.model = IncomingCallModel(container: AppContainer(), calls: CallStack(provider: provider))
+        IncomingCallHost.model = model(provider: provider)
     }
 
     override func tearDown() async throws {
@@ -56,8 +58,7 @@ final class BackgroundRingTests: XCTestCase {
     /// Disturb) is an answer, and it leaves the ring in the app.
     func testTheCompletionRunsOnceAfterCallKitAnswersEvenWithARefusal() async {
         for refusal in [nil, CXErrorCodeIncomingCallError(.filteredByDoNotDisturb)] {
-            let calls = CallStack(provider: provider)
-            IncomingCallHost.model = IncomingCallModel(container: AppContainer(), calls: calls)
+            IncomingCallHost.model = model(provider: provider)
             let completions = Counter()
             push(Self.ring("call_1"), completions)
             XCTAssertEqual(completions.count, 0)
@@ -99,7 +100,85 @@ final class BackgroundRingTests: XCTestCase {
         XCTAssertEqual(IncomingCallHost.model?.state.phase, .ringing)
     }
 
+    // MARK: - What is asked once CallKit has the call
+
+    func testACallThatFindsNoSessionIsReportedAndThenEnded() async throws {
+        let store = KeychainTokenStore(accessGroup: nil, items: MemoryKeychain())
+        try await store.write(Self.session)
+        try await store.clear()
+        IncomingCallHost.model = model(provider: provider, store: store)
+
+        push(Self.ring("call_1"))
+        XCTAssertEqual(provider.reported.count, 1)
+        XCTAssertTrue(provider.ended.isEmpty)
+        provider.answer()
+        await waitUntil { !provider.ended.isEmpty }
+        XCTAssertEqual(Array(provider.ended.keys), provider.reported)
+        XCTAssertEqual(IncomingCallHost.model?.state.phase, .ended(.declined))
+    }
+
+    /// ⛔ "Could not read it" is not "there is none".
+    func testACallKeepsRingingWhenTheSessionCannotBeRead() async {
+        let store = KeychainTokenStore(accessGroup: nil, items: UnreadableKeychain())
+        let tasks = FakeBackgroundTasks()
+        IncomingCallHost.model = model(provider: provider, store: store, backgroundTasks: tasks)
+
+        push(Self.ring("call_1"))
+        provider.answer()
+        await waitUntil { !tasks.ended.isEmpty }
+        await waitUntil { IncomingCallHost.model?.state.phase == .ringing }
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(provider.ended.isEmpty)
+        XCTAssertEqual(IncomingCallHost.model?.state.phase, .ringing)
+    }
+
+    /// ⛔ THE CALLER HANGING UP CANCELS THE LOOKUP AND NOT THE REFRESH, so the time in the
+    /// background is held until the refresh has its answer.
+    func testTheSessionRefreshIsKeptAliveWhenTheCallerHangsUpFirst() async {
+        let refresh = HeldRefreshClient()
+        let tasks = FakeBackgroundTasks()
+        let store = InMemoryTokenStore(session: Self.session)
+        IncomingCallHost.model = model(provider: provider, store: store, refresh: refresh, backgroundTasks: tasks)
+
+        push(Self.ring("call_1"))
+        provider.answer()
+        await waitUntil { refresh.isWaiting }
+        XCTAssertEqual(tasks.begun.count, 1)
+
+        let cancel = RingCancel(workspaceId: "ws_1", callId: "call_1", reason: .callEnded)
+        _ = await IncomingCallHost.model?.ringCancelled(cancel)
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(provider.ended.count, 1)
+        XCTAssertTrue(tasks.ended.isEmpty)
+
+        refresh.answer()
+        await waitUntil { !tasks.ended.isEmpty }
+        XCTAssertEqual(tasks.ended, tasks.begun)
+    }
+
     // MARK: - Support
+
+    private static let session = PersistedSession(
+        refreshToken: "refresh-1",
+        refreshTokenExpiresAt: 4_102_444_800_000,
+        deviceId: "device-test"
+    )
+
+    /// ⚠️ A STORE THAT CANNOT BE READ UNLESS THE TEST SAYS OTHERWISE, so no test here depends on what
+    /// the simulator's own Keychain holds, and none sends a request.
+    private func model(
+        provider: RecordingCallProvider,
+        store: any TokenStore = KeychainTokenStore(accessGroup: nil, items: UnreadableKeychain()),
+        refresh: HeldRefreshClient = HeldRefreshClient(),
+        backgroundTasks: any BackgroundTaskScheduling = FakeBackgroundTasks()
+    ) -> IncomingCallModel {
+        IncomingCallModel(
+            container: AppContainer(),
+            calls: CallStack(provider: provider),
+            coordinator: TokenRefreshCoordinator(store: store, refreshClient: refresh),
+            backgroundTasks: backgroundTasks
+        )
+    }
 
     private static func ring(_ callId: String) -> [String: String] {
         ["type": "incoming_call", "workspaceId": "ws_1", "callId": callId]
@@ -119,6 +198,33 @@ final class BackgroundRingTests: XCTestCase {
 /// ⚠️ A class, so the callback's closure and the test read the same number.
 private final class Counter {
     var count = 0
+}
+
+/// A ``MemoryKeychain`` before the first unlock.
+private final class UnreadableKeychain: MemoryKeychain, @unchecked Sendable {
+    override func load(account _: String) throws -> Data? {
+        throw KeychainTokenStoreError.status(errSecInteractionNotAllowed)
+    }
+}
+
+/// A refresh that waits until the test answers it.
+@MainActor
+private final class HeldRefreshClient: RefreshClient {
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    var isWaiting: Bool {
+        waiting != nil
+    }
+
+    func refresh(refreshToken _: String) async -> RefreshResult {
+        await withCheckedContinuation { waiting = $0 }
+        return .rateLimited
+    }
+
+    func answer() {
+        waiting?.resume()
+        waiting = nil
+    }
 }
 
 private final class StubPushPayload: PKPushPayload {
