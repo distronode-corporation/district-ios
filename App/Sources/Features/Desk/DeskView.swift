@@ -73,10 +73,12 @@ struct DeskView: View {
         .toolbar { toolbar }
         .task { await model.load() }
         .districtRefreshable { await model.load() }
-        .sheet(isPresented: $composing) {
+        .sheet(isPresented: $composing, onDismiss: { model.ticketFormClosed() }, content: {
             DeskComposeSheet(model: model)
                 .districtSheetBackground()
-        }
+                // A failure is shown in the form, so the form stays until the answer is in.
+                .interactiveDismissDisabled(model.sending != nil)
+        })
         .sheet(isPresented: $settingsOpen) {
             // ⚠️ RELOADS ON DISMISS, because the settings sheet is the only place the
             // desk can be switched on and this screen's whole shape depends on that

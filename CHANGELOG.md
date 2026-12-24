@@ -213,6 +213,10 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   `e2eeOptions` (#149), as district-macos does. Media is encrypted as before (the same shared
   key, AES-GCM); data-channel packets this app sends are now encrypted too, and it sends none.
   Packets and text streams that arrive unencrypted are still delivered.
+- Desk: a reply or a new ticket sent again after a failure keeps its idempotency key, so the
+  service can recognise one whose answer was lost and not post or open it twice. Changed
+  text gets a new key, as on district-macos, and so does a ticket written after the
+  new-ticket form was closed.
 
 ## [3.4.1] - 2026-12-10
 
