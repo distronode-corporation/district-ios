@@ -108,9 +108,9 @@ struct DeskComposeSheet: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             Button(DeskCopy.createAction) { Task { await submit() } }
-                // ⛔ DISABLED FOR THE WHOLE ROUND TRIP. The idempotency key is minted
-                // per submit and the server's claim is fail-open, so a second tap on a
-                // slow network can genuinely put two tickets in a human's queue.
+                // ⛔ DISABLED FOR THE WHOLE ROUND TRIP. The service's check on
+                // the idempotency key is fail-open, so a second tap on a slow network can put
+                // two tickets in a human's queue.
                 // ⚠️ A DISABLED BUTTON DOES NOT STOP TWO TAPS DISPATCHED BEFORE A
                 // RE-RENDER; ``DeskModel/createTicket(_:)`` refuses the second itself.
                 .disabled(model.creating || !draft.isComplete)
