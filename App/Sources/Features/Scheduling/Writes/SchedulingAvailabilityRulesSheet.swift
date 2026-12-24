@@ -24,8 +24,11 @@ struct SchedulingAvailabilityRulesSheet: View {
 
     var body: some View {
         SchedulingWriteSheet(title: SchedulingWriteCopy.hoursTitle) {
-            ForEach(Array(SchedulingWriteCopy.weekDayNames.enumerated()), id: \.offset) { index, name in
-                dayRow(index, name)
+            // ⛔ NO WEEK UNTIL ONE IS READ: seven days "Not bookable" would say the hours are gone.
+            if model.isLoaded {
+                ForEach(Array(SchedulingWriteCopy.weekDayNames.enumerated()), id: \.offset) { index, name in
+                    dayRow(index, name)
+                }
             }
             messages
             SchedulingWriteButtons(
@@ -102,7 +105,7 @@ struct SchedulingAvailabilityRulesSheet: View {
 
     private var messages: some View {
         VStack(alignment: .leading, spacing: DistrictSpacing.hairline) {
-            SchedulingWriteOutcome(state: model.loadState)
+            SchedulingWriteOutcome(state: model.loadState, onRetry: { Task { await model.load() } })
             SchedulingWriteOutcome(state: model.state, onDismiss: model.dismissNotice)
         }
     }

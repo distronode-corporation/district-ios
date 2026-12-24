@@ -386,3 +386,58 @@ final class SchedulingWritesAvailabilityTests: XCTestCase {
         return try! JSONDecoder().decode(SchedulingAvailabilityRule.self, from: Data(json.utf8))
     }
 }
+
+// MARK: - The rules save after a failed read
+
+extension SchedulingWritesAvailabilityTests {
+    /// ⛔ A WEEK THAT WAS NEVER READ IS NOT AN EMPTY WEEK. Saved, it creates windows the fork
+    /// may already have (district-macos#216).
+    func testAFailedReadLeavesNothingToSaveUntilOneSucceeds() async {
+        let transport = SettingsTransport([SchedulingWritesFixtures.failure("unavailable"), Self.rulesList])
+        let model = Self.rules(transport)
+        await model.load()
+        model.addRange(toRow: 0)
+
+        XCTAssertFalse(model.isLoaded)
+        XCTAssertNotNil(model.loadState.failure)
+        XCTAssertFalse(model.canSave)
+        await model.save()
+        XCTAssertEqual(SchedulingWritesFixtures.calls(transport).map(\.op), ["availability.rules.list"])
+
+        await model.load()
+        XCTAssertTrue(model.canSave)
+        XCTAssertEqual(model.week[0].map(\.ruleId), ["r_1"], "the rules read, not the row added before them")
+    }
+
+    /// ⛔ A SAVE THAT PARTLY LANDED IS NOT SENT AGAIN when the read after it failed too: the
+    /// draft still holds the window the fork just created (district-macos#216).
+    func testASaveThatPartlyLandedIsNotSentAgainAfterAFailedRead() async {
+        let transport = SettingsTransport([
+            SchedulingWritesFixtures.items(""),
+            Self.ruleBody,
+            SchedulingWritesFixtures.failure("unavailable"),
+            SchedulingWritesFixtures.failure("unavailable"),
+            Self.rulesList,
+        ])
+        let model = Self.rules(transport)
+        await model.load()
+        model.addRange(toRow: 0)
+        model.addRange(toRow: 1)
+        await model.save()
+        let sent = SchedulingWritesFixtures.calls(transport).map(\.op)
+        XCTAssertEqual(sent, [
+            "availability.rules.list",
+            "availability.rules.create",
+            "availability.rules.create",
+            "availability.rules.list",
+        ])
+
+        XCTAssertFalse(model.canSave)
+        await model.save()
+        XCTAssertEqual(SchedulingWritesFixtures.calls(transport).map(\.op), sent)
+
+        await model.load()
+        XCTAssertEqual(model.week[0].map(\.ruleId), ["r_1"])
+        XCTAssertTrue(model.week[1].isEmpty)
+    }
+}
