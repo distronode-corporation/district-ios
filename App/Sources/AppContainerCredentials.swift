@@ -77,7 +77,7 @@ extension AppContainer {
     /// `--strict` reports as an error rather than a warning. Same pressure that moved
     /// ``bearer(_:)`` here.
     ///
-    /// ⛔ IT IS NOT A SECOND CONSTRUCTION SITE. `AppContainer.init` is the only caller, and
+    /// ⛔ IT IS NOT A SECOND CONSTRUCTION SITE. ``AppContainer/login`` is the only caller, and
     /// ``WebAuthLoginController`` must stay one per process for the reason on
     /// ``AppContainer`` itself: it drives the refresh coordinator there is exactly one of.
     static func loginController(

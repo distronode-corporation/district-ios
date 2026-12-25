@@ -220,6 +220,14 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   `e2eeOptions` (#149), as district-macos does. Media is encrypted as before (the same shared
   key, AES-GCM); data-channel packets this app sends are now encrypted too, and it sends none.
   Packets and text streams that arrive unencrypted are still delivered.
+- An incoming call reaches CallKit when it finds the app closed (#208). The push handler gets the
+  call model at the app's start instead of from the first screen, which a launch in the
+  background does not have, and reports the call before PushKit's callback returns. A ring the
+  server stops is stopped on such a launch too. Not yet checked on an iPhone.
+- A phone woken before its first unlock after a restart keeps its session, and the app reads it
+  again after the unlock. A call rings before that unlock but cannot be connected yet.
+  When a call starts a refresh of the session, the refresh is kept alive in the background until
+  it has its answer, also when the caller hangs up first.
 - Desk: a reply or a new ticket sent again after a failure keeps its idempotency key, so the
   service can recognise one whose answer was lost and not post or open it twice. Changed
   text gets a new key, as on district-macos, and so does a ticket written after the

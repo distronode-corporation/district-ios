@@ -31,15 +31,21 @@ final class AppContainer {
     let api: ApiClient
 
     /// The login flow. Holds the PKCE verifier for one attempt, in memory.
-    let login: WebAuthLoginController
+    lazy var login = Self.loginController(baseURL: baseURL, auth: auth, coordinator: coordinator, deviceId: deviceId)
 
     /// The Guideline 4.8 door. Holds one attempt's nonce, in memory.
     /// ⚠️ A SIBLING OF ``login``, NOT A REPLACEMENT: both end at the same
     /// ``coordinator`` and answer the same `LoginOutcome`. See the type.
-    let appleLogin: AppleSignInController
+    lazy var appleLogin = Self.appleController(auth: auth, coordinator: coordinator, deviceId: deviceId)
 
-    /// This installation's opaque id, as sent on token exchange.
-    let deviceId: String
+    private let auth: AppNativeAuthClient
+
+    /// This installation's opaque id. ⛔ READ WHEN IT IS NEEDED, so the doors above are `lazy`: see the ledger.
+    var deviceId: String {
+        installationId()
+    }
+
+    private let installationId: () -> String
 
     /// The one origin this client talks to.
     ///
@@ -382,7 +388,6 @@ final class AppContainer {
         // ⛔ THE TOKEN STORE IS RESOLVED, NOT CONSTRUCTED HERE. See ``AppContainerSeam``.
         let seam = AppContainerSeam.resolve(baseURL: baseURL)
         let store = seam.store
-        let deviceId = seam.deviceId
         let baseURL = seam.baseURL
         let auth = AppNativeAuthClient(baseURL: baseURL, transport: transport)
         // ⚠️ `auth` AS THE REVOKE CLIENT TOO, so a successor that lands after a sign-out
@@ -395,7 +400,8 @@ final class AppContainer {
         // only token store in the process.
         self.store = store
         self.coordinator = coordinator
-        self.deviceId = deviceId
+        self.auth = auth
+        installationId = seam.deviceId
         self.baseURL = baseURL
 
         // ⚠️ AFTER THE COORDINATOR EXISTS, never before. A no-op in Release.
@@ -490,11 +496,5 @@ final class AppContainer {
         // session. It is cheap to construct (a `CXProvider` and a coordinator) and
         // it registers nothing with the OS until a call is started or reported.
         callStack = CallStack(microphone: microphone)
-
-        // ⚠️ THROUGH A STATIC HELPER RATHER THAN INLINE, AND ONLY BECAUSE OF THE LINE
-        // BUDGET. See `AppContainerCredentials.swift`: a wrapped call costs a line per
-        // argument, and this initialiser is against `function_body_length`'s 60.
-        login = Self.loginController(baseURL: baseURL, auth: auth, coordinator: coordinator, deviceId: deviceId)
-        appleLogin = Self.appleController(auth: auth, coordinator: coordinator, deviceId: deviceId)
     }
 }

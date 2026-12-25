@@ -1,3 +1,4 @@
+import DistrictAuthCore
 import DistrictCall
 import DistrictData
 import DistrictModel
@@ -62,7 +63,7 @@ final class IncomingCallModel: LiveCallControls {
     }
 
     // ⚠️ MODULE-VISIBLE RATHER THAN `private`, ALONG WITH ``callUUID``, the three
-    // tasks, ``apply(_:)`` and ``nowMilliseconds()``, BECAUSE THE BACKGROUND TASKS
+    // tasks and ``apply(_:)``, BECAUSE THE BACKGROUND TASKS
     // THAT DRIVE THEM LIVE IN `IncomingCallTasks.swift` AND SWIFT'S `private` IS
     // FILE-SCOPED. Same trade `DialerModel` already made for `DialerTasks.swift`; it
     // is a `file_length` consequence, not an invitation. ⛔ `state` did NOT widen: its
@@ -70,8 +71,8 @@ final class IncomingCallModel: LiveCallControls {
     // produced. Widen nothing else without the same test.
     let calls: CallStack
     private let inbound: InboundCallRepository
-    /// ⚠️ The call LOG, not ``calls``, which is the live call. See ``AppContainer/callStack``.
-    private let callLog: CallsRepository
+    /// Is there a session, and who is calling. See ``IncomingCallLookup``.
+    private let lookup: IncomingCallLookup
     /// A person's decline, sent once. See ``IncomingCallDeclineSender``.
     private let declines: IncomingCallDeclineSender
     /// The call's Live Activity: started once CallKit has the ring. See ``CallLiveActivities``.
@@ -98,10 +99,21 @@ final class IncomingCallModel: LiveCallControls {
     var timeoutTask: Task<Void, Never>?
     private var identityTask: Task<Void, Never>?
 
-    init(container: AppContainer) {
-        calls = container.callStack
+    /// ⚠️ Everything but `container` is for a test, which records CallKit and answers for the session.
+    init(
+        container: AppContainer,
+        calls: CallStack? = nil,
+        coordinator: TokenRefreshCoordinator? = nil,
+        backgroundTasks: any BackgroundTaskScheduling = UIKitBackgroundTasks()
+    ) {
+        self.calls = calls ?? container.callStack
         inbound = container.inboundCalls
-        callLog = container.calls
+        let session = coordinator ?? container.coordinator
+        lookup = IncomingCallLookup(
+            calls: container.calls,
+            accessToken: { await session.accessToken() },
+            backgroundTasks: backgroundTasks
+        )
         declines = IncomingCallDeclineSender(inbound: container.inboundCalls)
         liveActivities = container.liveActivities
     }
@@ -111,24 +123,24 @@ final class IncomingCallModel: LiveCallControls {
     /// A VoIP push arrived. ⛔ THE CALL IS REPORTED TO CALLKIT BEFORE ANYTHING
     /// ELSE, INCLUDING BEFORE THE PAYLOAD IS READ.
     ///
-    /// Apple's rule is absolute: an app that declares the `voip` background mode
-    /// and receives a VoIP push without reporting a call is terminated, and
-    /// repeated offences stop the pushes being delivered at all. So the report
-    /// comes first and every other outcome — a payload this build cannot read, a
-    /// call already in progress, a signed-out handset — is expressed by ENDING the
-    /// call that was reported rather than by not reporting one.
+    /// Apple's rule is absolute (see ``VoIPPushHandler``), so the report comes first and every
+    /// other outcome — a payload this build cannot read, a call already in progress, a signed-out
+    /// handset — is expressed by ENDING the call that was reported rather than by not reporting one.
     ///
-    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL AND IS NOT TREATED AS ONE. The OS
-    /// declines (Do Not Disturb, a cellular call in progress) more often than it
-    /// fails, and ``CallKitBridge/reportIncomingCall(uuid:handle:)`` says so; the
-    /// ring is still driven so a foregrounded app can answer it.
+    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL (``CallKitBridge/reportIncomingCall(uuid:handle:answered:)``);
+    /// the ring is still driven so a foregrounded app can answer it.
     ///
-    /// - Parameter event: what the payload turned out to mean, or nil for anything
-    ///   this build cannot act on. ⚠️ PARSED BY THE CALLER because
-    ///   ``PushPayload/parse(userInfo:)`` lives in the module that has tests for
-    ///   it; see the ⚠️ on `VoIPPushHandler.receive`.
-    func incomingPush(uuid: UUID, event: PushEvent?) async {
-        try? await calls.callKit.reportIncomingCall(uuid: uuid)
+    /// - Parameter event: what the payload means, or nil for anything this build cannot
+    ///   act on. ⚠️ PARSED BY THE CALLER; see the ⚠️ on `VoIPPushHandler.receive`.
+    /// - Parameter handled: runs once, when the OS has answered.
+    func incomingPush(uuid: UUID, event: PushEvent?, handled: @escaping @MainActor @Sendable () -> Void) {
+        calls.callKit.reportIncomingCall(uuid: uuid) { [self] in
+            reported(uuid: uuid, event: event)
+            handled()
+        }
+    }
+
+    private func reported(uuid: UUID, event: PushEvent?) {
         guard case let .incomingCall(workspaceId, callId)? = event else {
             // ⛔ A PAYLOAD THIS BUILD CANNOT READ STILL COSTS A REPORTED CALL, so
             // it is ended immediately rather than left ringing at nothing. `failed`
@@ -281,12 +293,17 @@ final class IncomingCallModel: LiveCallControls {
         // ⛔ LAST, AND IT MAY NEVER MOVE AHEAD OF THE REPORT OR THE GUARDS ABOVE. ⚠️ The capture is
         // STRONG for the reason the claim above is; ``release()`` cancels it. See ``IncomingCallIdentity``.
         caller = nil
-        identityTask = Task { @MainActor [self] in
-            let found = await IncomingCallIdentity.lookUp(callLog, workspace: workspace, call: call)
-            guard let found, callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
-            caller = found
-            liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
-            calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+        identityTask = lookup.start(workspace: workspace, call: call) { [self] answer in
+            guard callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
+            switch answer {
+            case .noSession:
+                guard session == .unknown else { return }
+                endForNoSession()
+            case let .caller(found):
+                caller = found
+                liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
+                calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+            }
         }
     }
 
@@ -341,15 +358,6 @@ final class IncomingCallModel: LiveCallControls {
         Task { await apply(IncomingCallEnding.noSession) }
     }
 
-    /// ⛔ AN ABSOLUTE REQUEST MEETS A TOGGLE EVENT, so it is applied only when the
-    /// two disagree. Feeding it unconditionally would double-flip whenever the OS
-    /// and this app already agreed.
-    private func mute(desiredMuted: Bool) async {
-        guard let media = state.media else { return }
-        guard media.microphoneEnabled == desiredMuted else { return }
-        await apply(.muteToggled)
-    }
-
     // MARK: - The one sink
 
     /// Apply one event, perform what it asked for, then settle.
@@ -377,7 +385,7 @@ final class IncomingCallModel: LiveCallControls {
     private func perform(_ command: IncomingCallCommand) async {
         switch command {
         // ⚠️ ALREADY DONE, AND DONE EARLIER THAN THIS MODEL EXISTS TO DO IT.
-        // ``incomingPush(uuid:userInfo:)`` reports the call to CallKit before it
+        // ``incomingPush(uuid:event:handled:)`` reports the call to CallKit before it
         // parses the payload, because Apple's rule is about the PUSH rather than
         // about the state machine. ⛔ There is no notification of our own to draw:
         // CallKit's native screen IS the ring on this platform, unlike Android
@@ -488,12 +496,5 @@ final class IncomingCallModel: LiveCallControls {
         case let .failure(error):
             await apply(.answerRejected(.refused(message: FailureText.from(error).message)))
         }
-    }
-
-    /// ⚠️ THE WALL CLOCK, BECAUSE THE REDUCER'S BOUND IS A TIMESTAMP RATHER THAN A
-    /// COUNTDOWN — which is what lets the timeout be tested on Linux with no
-    /// sleeping task. See ``IncomingCallState/ringStartedAtMilliseconds``.
-    static func nowMilliseconds() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
     }
 }
