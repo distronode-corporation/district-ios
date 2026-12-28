@@ -251,18 +251,19 @@ final class BackgroundRingTests: XCTestCase {
     )
 
     /// ⚠️ A STORE THAT CANNOT BE READ UNLESS THE TEST SAYS OTHERWISE, so no test here depends on what
-    /// the simulator's own Keychain holds, and none sends a request.
+    /// the simulator's own Keychain holds, and none sends a request. The main-actor fakes are made in the
+    /// body: a default argument cannot call their initialisers.
     private func model(
         provider: RecordingCallProvider,
         store: any TokenStore = KeychainTokenStore(accessGroup: nil, items: UnreadableKeychain()),
-        refresh: HeldRefreshClient = HeldRefreshClient(),
-        backgroundTasks: any BackgroundTaskScheduling = FakeBackgroundTasks()
+        refresh: HeldRefreshClient? = nil,
+        backgroundTasks: (any BackgroundTaskScheduling)? = nil
     ) -> IncomingCallModel {
         IncomingCallModel(
             container: AppContainer(),
             calls: CallStack(provider: provider),
-            coordinator: TokenRefreshCoordinator(store: store, refreshClient: refresh),
-            backgroundTasks: backgroundTasks
+            coordinator: TokenRefreshCoordinator(store: store, refreshClient: refresh ?? HeldRefreshClient()),
+            backgroundTasks: backgroundTasks ?? FakeBackgroundTasks()
         )
     }
 
