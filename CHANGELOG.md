@@ -190,21 +190,28 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 
 ### Since 3.4.1
 
-- DistrictCore `exactVersion` 9.2.1 (from 9.0.1). A sign-out after a refused token store write
+- DistrictCore `exactVersion` 9.2.2 (from 9.0.1). A sign-out after a refused token store write
   revokes the live session instead of the spent one on disk, and a login over such a session
   revokes it; the contract fixtures add the Claudia voice option; the server's error messages
   add six, five for hosted mail and one for a sending domain set up for hosted mail, in English
   and French; a path id that is exactly `.` or `..` is refused before any request is sent;
-  swift-crypto 5.2.0 (from 5.1.2) comes through the core's exact pin. swift-asn1 stays 1.7.3, which 9.2.1's
+  swift-crypto 5.2.0 (from 5.1.2) comes through the core's exact pin. swift-asn1 stays 1.7.3, which 9.2.2's
   `Package.resolved` records too. After an account deletion the app now clears the session
   with the core's local-only `forgetDeletedAccount()`, which sends no revoke and leaves an
   earlier sign-out's pending revoke in place, instead of `forget()`.
+  With 9.2.2, a token request or a login waits for a core sign-out that has started. If the
+  app ends after that sign-out recorded its revoke, the next launch removes the old session
+  from the device, keeps the recorded revoke, and retries it.
 - Reschedule a booking: the times on screen are always the picked day's. Picking a second day before
   the first one's times had arrived could leave the first day's times under it, and choosing one
   moved the booking to that day (district-macos#214).
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
+- Persona preview: the microphone permission is asked for before the preview call is set up. On a
+  first preview, a slow answer to the prompt could let the assistant leave the call before the
+  person joined, and it then answered without the business's hours and services. A preview closed
+  while it is still starting now stays closed (#205).
 - Tests: the Account screen and iPad Voice references are re-recorded with the current version
   and copy (fixes #191); the question editor and the phone's tab shell are drawn as images
   (#161).
@@ -216,6 +223,10 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   `e2eeOptions` (#149), as district-macos does. Media is encrypted as before (the same shared
   key, AES-GCM); data-channel packets this app sends are now encrypted too, and it sends none.
   Packets and text streams that arrive unencrypted are still delivered.
+- Desk: a reply or a new ticket sent again after a failure keeps its idempotency key, so the
+  service can recognise one whose answer was lost and not post or open it twice. Changed
+  text gets a new key, as on district-macos, and so does a ticket written after the
+  new-ticket form was closed.
 
 ## [3.4.1] - 2026-12-10
 
