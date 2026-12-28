@@ -106,6 +106,9 @@ final class PersonaPreviewModel: RoomAudio {
     private var engine: (any PersonaPreviewEngine)?
     private var pump: Task<Void, Never>?
 
+    /// Which start is the current one, for ``isStarting(_:)``.
+    private var starts = 0
+
     /// - Parameter makeEngine: built per session, taking the room's passphrase. ⛔ The
     ///   key is handed to the SDK VERBATIM and never base64-decoded: every LiveKit SDK
     ///   UTF-8-encodes this string and runs PBKDF2 over those ASCII bytes, so decoding
@@ -165,8 +168,19 @@ final class PersonaPreviewModel: RoomAudio {
         // Both of those await, and a dial or a room join tapped across either would
         // otherwise find nothing holding the audio and be allowed.
         callStack.claimRoom(self)
+        starts += 1
+        let start = starts
 
-        switch await workspaces.previewToken(workspaceId: workspaceId, form: form) {
+        // ⛔ ASKED FOR BEFORE THE TOKEN, WHICH OPENS THE ROOM AND CALLS THE AGENT INTO IT. The
+        // agent waits there about a minute, and a first permission prompt can take longer. A
+        // denial is not fatal (see ``microphoneDenied``), so it never gates the join.
+        let granted = await requestMicrophone()
+        guard isStarting(start) else { return }
+        microphoneDenied = !granted
+
+        let minted = await workspaces.previewToken(workspaceId: workspaceId, form: form)
+        guard isStarting(start) else { return }
+        switch minted {
         case let .success(credential):
             await connect(with: credential)
         case let .failure(error):
@@ -179,6 +193,12 @@ final class PersonaPreviewModel: RoomAudio {
             // the minute's slots finding out it is still refused.
             startCooldown()
         }
+    }
+
+    /// ⚠️ FALSE ONCE THE SHEET WAS CLOSED, OR A CALL TOOK THE AUDIO, WHILE THIS START WAS STILL
+    /// WAITING. What it waited for must then neither mint a token nor open an engine.
+    private func isStarting(_ start: Int) -> Bool {
+        start == starts && phase == .minting
     }
 
     private func connect(with credential: PersonaPreviewTokenResponse) async {
@@ -203,10 +223,6 @@ final class PersonaPreviewModel: RoomAudio {
                 apply(event)
             }
         }
-
-        // ⚠️ ASKED FOR AFTER THE TOKEN AND BEFORE THE CONNECT. A denial is not fatal —
-        // see ``microphoneDenied`` — so this never gates the join.
-        microphoneDenied = await !requestMicrophone()
 
         do {
             try await engine.connect(url: credential.url, token: credential.token)
