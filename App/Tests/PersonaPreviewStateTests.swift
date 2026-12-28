@@ -61,6 +61,39 @@ final class PersonaPreviewStateTests: XCTestCase {
         XCTAssertEqual(harness.engine.connects.count, 1)
     }
 
+    /// ⛔ THE PROMPT COMES BEFORE THE TOKEN. Minting calls the agent into the room, where it waits
+    /// about a minute, and a first permission prompt can take longer.
+    func testTheMicrophoneIsAskedForBeforeTheToken() async {
+        let gate = MicrophoneGate()
+        let harness = Harness(microphone: { await gate.answer() })
+        let start = Task { await harness.model.start() }
+        await waitUntil { gate.isAsked }
+        XCTAssertTrue(gate.isAsked)
+        XCTAssertTrue(harness.callStack.hasLiveRoom, "the audio is claimed while the prompt is up")
+        XCTAssertTrue(harness.transport.paths.isEmpty, "no token while the prompt is up")
+
+        gate.resolve(true)
+        await start.value
+        XCTAssertEqual(harness.transport.paths.count, 1)
+        XCTAssertEqual(harness.engine.connects.count, 1)
+    }
+
+    /// ⛔ A PREVIEW ENDED WHILE THE PROMPT IS UP STAYS ENDED: the answer mints nothing.
+    func testEndingWhileThePromptIsUpSpendsNothing() async {
+        let gate = MicrophoneGate()
+        let harness = Harness(microphone: { await gate.answer() })
+        let start = Task { await harness.model.start() }
+        await waitUntil { gate.isAsked }
+        await harness.model.end()
+
+        gate.resolve(true)
+        await start.value
+        XCTAssertEqual(harness.model.phase, .ended(.stopped))
+        XCTAssertTrue(harness.transport.paths.isEmpty)
+        XCTAssertTrue(harness.keys.isEmpty)
+        XCTAssertFalse(harness.callStack.hasLiveRoom)
+    }
+
     /// ⛔ THE PASSPHRASE REACHES THE SDK VERBATIM AND IS NEVER BASE64-DECODED. Every
     /// LiveKit SDK UTF-8-encodes this string and runs PBKDF2 over those ASCII bytes;
     /// decoding it first selects a different key, and the failure is not an error —
@@ -236,7 +269,8 @@ final class PersonaPreviewStateTests: XCTestCase {
             token: String =
                 #"{"success":true,"token":"t","url":"wss://eu","roomName":"preview_1","e2ee":{"key":"\#(Harness.e2eeKey)"}}"#,
             status: Int = 200,
-            microphoneGranted: Bool = true
+            microphoneGranted: Bool = true,
+            microphone: (@Sendable () async -> Bool)? = nil
         ) {
             transport = SettingsTransport([token], status: status)
             let engine = engine
@@ -252,7 +286,7 @@ final class PersonaPreviewStateTests: XCTestCase {
                 // ⚠️ An immediate cooldown, awaited through `cooldownTask` rather than
                 // slept through: a five-second wait in a unit test is five seconds of CI.
                 cooldown: {},
-                requestMicrophone: { microphoneGranted }
+                requestMicrophone: microphone ?? { microphoneGranted }
             )
         }
 
@@ -273,6 +307,25 @@ final class PersonaPreviewStateTests: XCTestCase {
 /// Somewhere to record what the engine factory was handed, from a `@Sendable` closure.
 private final class KeyBox: @unchecked Sendable {
     var keys: [String?] = []
+}
+
+/// The permission prompt, held open until the test answers it.
+@MainActor
+private final class MicrophoneGate {
+    private var pending: CheckedContinuation<Bool, Never>?
+
+    var isAsked: Bool {
+        pending != nil
+    }
+
+    func answer() async -> Bool {
+        await withCheckedContinuation { pending = $0 }
+    }
+
+    func resolve(_ granted: Bool) {
+        pending?.resume(returning: granted)
+        pending = nil
+    }
 }
 
 /// A media session that records what it was asked to do and emits what a test tells it

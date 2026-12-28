@@ -25,9 +25,9 @@ enum DeskThreadState {
 /// stamps `resolvedAt` while reopening clears it — all server-side, so the row that
 /// comes back carries facts the request did not.
 ///
-/// ⛔ NOTHING HERE IS RETRIED. A resent reply appends a second message to a customer's
-/// thread; the idempotency key is minted per submit and is the only protection, and it
-/// is fail-open server-side.
+/// ⛔ NOTHING HERE IS RETRIED BY ITSELF. A resent reply could append a second message to a
+/// customer's thread, so a person sends it again, and ``DeskRetryKey`` gives the same words
+/// the same idempotency key. The service's check on it is fail-open.
 @MainActor
 @Observable
 final class DeskTicketModel {
@@ -48,11 +48,16 @@ final class DeskTicketModel {
 
     private let desk: DeskRepository
     private let workspaceId: String
+    @ObservationIgnored private var replyKey = DeskRetryKey<String>()
 
     /// ⛔ THE CONTAINER'S ONE REPOSITORY. See the ⛔ on
     /// ``DeskModel/init(container:workspaceId:role:)``.
-    init(container: AppContainer, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
-        desk = container.desk
+    convenience init(container: AppContainer, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
+        self.init(desk: container.desk, workspaceId: workspaceId, ticketId: ticketId, role: role)
+    }
+
+    init(desk: DeskRepository, workspaceId: String, ticketId: String, role: WorkspaceRole?) {
+        self.desk = desk
         self.workspaceId = workspaceId
         self.ticketId = ticketId
         canWrite = WorkspaceRole.allowsMutation(role)
@@ -102,17 +107,24 @@ final class DeskTicketModel {
             workspaceId: workspaceId,
             ticketId: ticketId,
             message: body,
-            // ⛔ PER SUBMIT. A key held across submits swallows the second reply.
-            idempotencyKey: UUID().uuidString
+            idempotencyKey: replyKey.key(for: body)
         )
         switch result {
         case let .success(.posted(reply)):
-            append(reply)
+            replyKey.succeeded(body)
             draft = ""
+            // ⛔ A REPLAYED ANSWER IS AS OLD AS THE FIRST WRITE. Its status may have been
+            // changed since, so the thread is read again rather than given that status.
+            if reply.deduplicated {
+                await rereadAfterReply()
+            } else {
+                append(reply)
+            }
         case .success(.deduplicatedWithoutBody):
+            replyKey.succeeded(body)
             notice = DeskCopy.replySentNotShown
             draft = ""
-            await reload()
+            await rereadAfterReply()
         case let .failure(error):
             // ⚠️ THE DRAFT SURVIVES A FAILURE. Losing a typed reply because the request
             // failed would be two losses for one fault.
@@ -145,6 +157,19 @@ final class DeskTicketModel {
             thread = .ready(detail)
         case let .failure(error):
             thread = .failed(FailureText.from(error))
+        }
+    }
+
+    /// Read the thread again for a reply that was posted and cannot be shown from its answer.
+    ///
+    /// ⛔ A FAILED READ LEAVES THE THREAD THAT WAS ON SCREEN and says that the reply was sent.
+    /// A failure in its place would hide that, and the reply would be typed again.
+    private func rereadAfterReply() async {
+        let shown = thread
+        await reload()
+        if ticket == nil {
+            thread = shown
+            notice = DeskCopy.replySentNotShown
         }
     }
 
