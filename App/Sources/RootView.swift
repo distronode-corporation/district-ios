@@ -78,6 +78,7 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     container.watchBridge.setNeedsSnapshot()
+                    Task { await session.cameForward() }
                 }
                 // ⛔ HQ BY VOICE ENDS IN THE BACKGROUND (``CallStack/endVoiceSession()``), not at
                 // `inactive` (a banner or Control Center): nothing on screen can stop it there.

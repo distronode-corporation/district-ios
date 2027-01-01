@@ -99,9 +99,9 @@ final class MicrophoneAccessTests: XCTestCase {
         XCTAssertEqual(refused.requestCount, 0)
     }
 
-    // ⚠️ NO CASE DRIVES `incomingPush` HERE. It awaits `CXProvider.reportNewIncomingCall`,
-    // which the simulator never completes, and a bounded poll cannot save a test that is
-    // stuck before it: measured, the case hung the whole unit lane for 30 minutes.
+    // ⚠️ NO CASE DRIVES `incomingPush` HERE. It waits for `CXProvider.reportNewIncomingCall`,
+    // which the simulator never completes: measured, the case hung the whole unit lane for 30
+    // minutes. ``BackgroundRingTests`` drives it with a recording provider instead.
     // The property it wanted (a refused microphone still answers) is the
     // `askAtAnswer` contract above; the round trip itself is exercised on a device.
 

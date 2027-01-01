@@ -20,7 +20,9 @@ enum AppContainerSeam {
     /// What the container should actually use.
     struct Resolved {
         let store: any TokenStore
-        let deviceId: String
+        /// ⚠️ A CLOSURE, because before the first unlock after a restart the id cannot be read
+        /// yet. See ``UserDefaultsInstallationLedger``.
+        let deviceId: () -> String
         let baseURL: URL
 
         /// ⚠️ A CLOSURE RATHER THAN A FLAG, so the container calls one thing and the
@@ -38,7 +40,7 @@ enum AppContainerSeam {
                     // ⚠️ IN MEMORY, NEVER THE KEYCHAIN, so a UI-test run leaves no
                     // credential on a handset that is somebody's own phone.
                     store: InMemoryTokenStore(),
-                    deviceId: injected.deviceId,
+                    deviceId: { injected.deviceId },
                     baseURL: injected.baseURL ?? baseURL,
                     // ⛔ ONE mint, ONE launch. Refresh rotation is single-use: a
                     // replay is read as theft and revokes the whole family.
@@ -55,20 +57,19 @@ enum AppContainerSeam {
                 // ``UITestSession/isArmed(arguments:)``.
                 return Resolved(
                     store: InMemoryTokenStore(),
-                    deviceId: DeviceIdentity.current(),
+                    deviceId: { DeviceIdentity.current() },
                     baseURL: baseURL,
                     adopt: { _ in }
                 )
             }
         #endif
-        // ⛔ THE LEDGER FIRST, BEFORE `DeviceIdentity.current()` MINTS AN ID: a missing id
-        // is how a fresh install is recognised. The Keychain survives app deletion, so
-        // without the wrapper a reinstall resumed the previous user's session. See
-        // ``FreshInstallTokenStore``.
+        // ⛔ THE LEDGER MINTS THE ID: a missing id is how it recognises a fresh install. The
+        // Keychain survives app deletion, so without the wrapper a reinstall resumed the
+        // previous user's session. See ``FreshInstallTokenStore``.
         let ledger = UserDefaultsInstallationLedger.begin()
         return Resolved(
             store: FreshInstallTokenStore(base: KeychainTokenStore(), ledger: ledger),
-            deviceId: DeviceIdentity.current(),
+            deviceId: { ledger.deviceId },
             baseURL: baseURL,
             adopt: { _ in }
         )

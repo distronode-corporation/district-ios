@@ -1,3 +1,4 @@
+import DistrictAuthCore
 import DistrictCall
 import DistrictData
 import DistrictModel
@@ -62,7 +63,7 @@ final class IncomingCallModel: LiveCallControls {
     }
 
     // ⚠️ MODULE-VISIBLE RATHER THAN `private`, ALONG WITH ``callUUID``, the three
-    // tasks, ``apply(_:)`` and ``nowMilliseconds()``, BECAUSE THE BACKGROUND TASKS
+    // tasks and ``apply(_:)``, BECAUSE THE BACKGROUND TASKS
     // THAT DRIVE THEM LIVE IN `IncomingCallTasks.swift` AND SWIFT'S `private` IS
     // FILE-SCOPED. Same trade `DialerModel` already made for `DialerTasks.swift`; it
     // is a `file_length` consequence, not an invitation. ⛔ `state` did NOT widen: its
@@ -70,8 +71,8 @@ final class IncomingCallModel: LiveCallControls {
     // produced. Widen nothing else without the same test.
     let calls: CallStack
     private let inbound: InboundCallRepository
-    /// ⚠️ The call LOG, not ``calls``, which is the live call. See ``AppContainer/callStack``.
-    private let callLog: CallsRepository
+    /// Is there a session, and who is calling. See ``IncomingCallLookup``.
+    private let lookup: IncomingCallLookup
     /// A person's decline, sent once. See ``IncomingCallDeclineSender``.
     private let declines: IncomingCallDeclineSender
     /// The call's Live Activity: started once CallKit has the ring. See ``CallLiveActivities``.
@@ -79,17 +80,15 @@ final class IncomingCallModel: LiveCallControls {
 
     private var controller = IncomingCallController()
     var callUUID: UUID?
+    private var arrivals = IncomingCallArrivals()
 
     /// True while ``CallStack/onSystemRequest`` belongs to this model.
     private var claimed = false
 
     /// ⛔ SET BEFORE THIS APP ASKS THE OS TO END A CALL, AND READ BY
-    /// ``IncomingCallCommand/reportCallEnded``. `requestEndCall` and
-    /// `reportCallEnded` are for different endings — the first is "the user
-    /// pressed it here", the second is "it ended for a reason nobody pressed" —
-    /// and the reducer emits one command for both. Without this flag a decline
-    /// would send the action AND report the call ended, which leaves the OS being
-    /// told twice about one ending.
+    /// ``IncomingCallCommand/reportCallEnded``. `requestEndCall` is for "the user pressed it here",
+    /// `reportCallEnded` for "it ended for a reason nobody pressed", and the reducer emits one
+    /// command for both. Without this flag the OS would be told twice about a decline.
     private var endRequestedLocally = false
 
     private var answerTask: Task<Void, Never>?
@@ -98,10 +97,21 @@ final class IncomingCallModel: LiveCallControls {
     var timeoutTask: Task<Void, Never>?
     private var identityTask: Task<Void, Never>?
 
-    init(container: AppContainer) {
-        calls = container.callStack
+    /// ⚠️ Everything but `container` is for a test, which records CallKit and answers for the session.
+    init(
+        container: AppContainer,
+        calls: CallStack? = nil,
+        coordinator: TokenRefreshCoordinator? = nil,
+        backgroundTasks: any BackgroundTaskScheduling = UIKitBackgroundTasks()
+    ) {
+        self.calls = calls ?? container.callStack
         inbound = container.inboundCalls
-        callLog = container.calls
+        let session = coordinator ?? container.coordinator
+        lookup = IncomingCallLookup(
+            calls: container.calls,
+            accessToken: { await session.accessToken() },
+            backgroundTasks: backgroundTasks
+        )
         declines = IncomingCallDeclineSender(inbound: container.inboundCalls)
         liveActivities = container.liveActivities
     }
@@ -111,31 +121,35 @@ final class IncomingCallModel: LiveCallControls {
     /// A VoIP push arrived. ⛔ THE CALL IS REPORTED TO CALLKIT BEFORE ANYTHING
     /// ELSE, INCLUDING BEFORE THE PAYLOAD IS READ.
     ///
-    /// Apple's rule is absolute: an app that declares the `voip` background mode
-    /// and receives a VoIP push without reporting a call is terminated, and
-    /// repeated offences stop the pushes being delivered at all. So the report
-    /// comes first and every other outcome — a payload this build cannot read, a
-    /// call already in progress, a signed-out handset — is expressed by ENDING the
-    /// call that was reported rather than by not reporting one.
+    /// Apple's rule is absolute (see ``VoIPPushHandler``), so the report comes first and every
+    /// other outcome — a payload this build cannot read, a call already in progress, a signed-out
+    /// handset — is expressed by ENDING the call that was reported rather than by not reporting one.
     ///
-    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL AND IS NOT TREATED AS ONE. The OS
-    /// declines (Do Not Disturb, a cellular call in progress) more often than it
-    /// fails, and ``CallKitBridge/reportIncomingCall(uuid:handle:)`` says so; the
-    /// ring is still driven so a foregrounded app can answer it.
+    /// ⚠️ A REFUSED REPORT IS NOT A LOST CALL (``CallKitBridge/reportIncomingCall(uuid:handle:answered:)``);
+    /// the ring is still driven so a foregrounded app can answer it.
     ///
-    /// - Parameter event: what the payload turned out to mean, or nil for anything
-    ///   this build cannot act on. ⚠️ PARSED BY THE CALLER because
-    ///   ``PushPayload/parse(userInfo:)`` lives in the module that has tests for
-    ///   it; see the ⚠️ on `VoIPPushHandler.receive`.
-    func incomingPush(uuid: UUID, event: PushEvent?) async {
-        try? await calls.callKit.reportIncomingCall(uuid: uuid)
+    /// - Parameter event: what the payload means, or nil for anything this build cannot
+    ///   act on. ⚠️ PARSED BY THE CALLER; see the ⚠️ on `VoIPPushHandler.receive`.
+    /// - Parameter handled: runs once, when the OS has answered.
+    func incomingPush(uuid: UUID, event: PushEvent?, handled: @escaping @MainActor @Sendable () -> Void) {
+        if case let .incomingCall(_, callId)? = event {
+            arrivals.expect(uuid: uuid, callId: callId)
+        }
+        calls.callKit.reportIncomingCall(uuid: uuid) { [self] in
+            reported(uuid: uuid, event: event)
+            handled()
+        }
+    }
+
+    private func reported(uuid: UUID, event: PushEvent?) {
         guard case let .incomingCall(workspaceId, callId)? = event else {
-            // ⛔ A PAYLOAD THIS BUILD CANNOT READ STILL COSTS A REPORTED CALL, so
-            // it is ended immediately rather than left ringing at nothing. `failed`
-            // rather than `unanswered`: nobody missed this, the app could not read
-            // it, and a missed-call entry in Recents for a call that was never
-            // presented would be a lie.
+            // ⛔ A PAYLOAD THIS BUILD CANNOT READ STILL COSTS A REPORTED CALL, so it is ended at once.
+            // `failed`, not `unanswered`: a missed call in Recents would be a lie.
             calls.callKit.reportCallEnded(uuid: uuid, reason: .failed)
+            return
+        }
+        if let cancel = arrivals.settle(uuid: uuid) {
+            calls.callKit.reportCallEnded(uuid: uuid, reason: cancel.reason.endedReason)
             return
         }
         ringing(uuid: uuid, workspace: WorkspaceID(workspaceId), call: CallID(callId))
@@ -162,7 +176,10 @@ final class IncomingCallModel: LiveCallControls {
     /// ⛔ THE REPORT BELOW IS THE ONE CALLKIT HEARS, so ``endRequestedLocally`` silences the
     /// reducer's own (`.unanswered` for every ring ending). The ended screen is dismissed at
     /// once: nobody here pressed or missed anything to be told about.
+    ///
+    /// ⚠️ For a ring still on its way the cancel is kept, and ends it later (``IncomingCallArrivals``).
     func ringCancelled(_ cancel: RingCancel) async -> RingCancelOutcome {
+        arrivals.keep(cancel)
         let outcome = cancel.outcome(phase: state.phase, ringingCallId: state.callID?.rawValue)
         guard case let .endRing(reason) = outcome, let uuid = callUUID else { return outcome }
         endRequestedLocally = true
@@ -226,27 +243,19 @@ final class IncomingCallModel: LiveCallControls {
 
     // MARK: - Starting one ring
 
-    /// ⛔ ONE CALL AT A TIME, AND THE CLAIM IS THE TEST. A second ring while a call
-    /// is live is DROPPED rather than queued or allowed to replace: one engine owns
-    /// the device's audio focus, and a replacement would tear down a conversation
-    /// the user is having in order to ring them about another. The dropped call
-    /// still reaches the server's rendezvous timeout and falls back to PSTN, which
-    /// is the correct outcome for a person who is already on the phone.
+    /// ⛔ ONE CALL AT A TIME, AND THE CLAIM IS THE TEST. A second ring while a call is live is
+    /// DROPPED, not queued and not a replacement: one engine owns the device's audio focus. The
+    /// dropped call reaches the server's rendezvous timeout and falls back to PSTN.
     private func ringing(uuid: UUID, workspace: WorkspaceID, call: CallID) {
-        // ⛔ AN ENDED-CALL SUMMARY IS NOT A CALL IN PROGRESS, AND TREATING IT AS ONE
-        // WOULD DROP THE MOST LIKELY SECOND RING THERE IS: a caller who was cut off
-        // dialling straight back while the previous call's summary is still on
-        // screen. ``release()`` has already dropped the claim by then, so the only
-        // thing standing in the way is the phase — which the user was going to
-        // clear with a button anyway.
+        // ⛔ AN ENDED-CALL SUMMARY IS NOT A CALL IN PROGRESS, AND TREATING IT AS ONE WOULD DROP THE
+        // MOST LIKELY SECOND RING THERE IS: a caller who was cut off and dials straight back.
+        // ``release()`` has dropped the claim by then, so only the phase stands in the way.
         if state.phase.isEnded, calls.onSystemRequest == nil {
             controller.handle(.dismissed)
             state = controller.state
         }
-        // ⚠️ CLEARED HERE, NOT IN ``release()``. See the ⛔ on the property: the
-        // previous call's ended sentence is drawn after its teardown, so clearing on
-        // release would erase the attribution while it was still on screen. A new
-        // ring is the first moment the old answer stops being needed.
+        // ⚠️ CLEARED HERE, NOT IN ``release()``: the previous call's ended sentence is drawn after its
+        // teardown and still needs it. See the ⛔ on the property.
         endedByOperator = false
         guard state.phase == .idle, calls.onSystemRequest == nil else {
             calls.callKit.reportCallEnded(uuid: uuid, reason: .failed)
@@ -262,31 +271,39 @@ final class IncomingCallModel: LiveCallControls {
         callUUID = uuid
         claimed = true
         endRequestedLocally = false
-        // ⛔ ARMED BEFORE ANYTHING ELSE. `CXProvider` can perform an action before
-        // the method that asked for it returns, so a handler installed afterwards
-        // leaves a window in which a lock-screen answer reaches nothing at all.
-        // ⚠️ The capture is STRONG, which is the same lifetime rule ``DialerModel``
-        // documents; ``release()`` is what breaks it.
+        // ⛔ ARMED BEFORE ANYTHING ELSE: `CXProvider` can perform an action before the method that asked
+        // for it returns, and a lock-screen answer in between would reach nothing at all. ⚠️ The
+        // capture is STRONG, the lifetime rule ``DialerModel`` documents; ``release()`` breaks it.
         calls.onSystemRequest = { [self] request in
             MainActor.assumeIsolated {
                 system(request)
             }
         }
         liveActivities.rang(workspaceId: workspace.rawValue, callId: call.rawValue)
+        arrivals.expect(uuid: uuid, callId: call.rawValue)
         Task {
+            let cancel = arrivals.settle(uuid: uuid) // ⛔ `apply` sets the ring before it first suspends.
             await apply(.ringing(workspace: workspace, call: call, atMilliseconds: Self.nowMilliseconds()))
+            if let cancel, case .endRing = await ringCancelled(cancel) {
+                return
+            }
             armRingTimeout(uuid: uuid)
             await calls.ringArrived() // ⛔ After the ring is applied: HQ voice ends here, a meeting at the answer.
         }
         // ⛔ LAST, AND IT MAY NEVER MOVE AHEAD OF THE REPORT OR THE GUARDS ABOVE. ⚠️ The capture is
         // STRONG for the reason the claim above is; ``release()`` cancels it. See ``IncomingCallIdentity``.
         caller = nil
-        identityTask = Task { @MainActor [self] in
-            let found = await IncomingCallIdentity.lookUp(callLog, workspace: workspace, call: call)
-            guard let found, callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
-            caller = found
-            liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
-            calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+        identityTask = lookup.start(workspace: workspace, call: call) { [self] answer in
+            guard callUUID == uuid, !state.phase.isEnded, state.phase != .idle else { return }
+            switch answer {
+            case .noSession:
+                guard session == .unknown else { return }
+                endForNoSession()
+            case let .caller(found):
+                caller = found
+                liveActivities.named(callId: call.rawValue, callerName: CallLiveActivities.callerName(found))
+                calls.callKit.updateCall(uuid: uuid, handle: found.handle, callerName: found.name)
+            }
         }
     }
 
@@ -341,15 +358,6 @@ final class IncomingCallModel: LiveCallControls {
         Task { await apply(IncomingCallEnding.noSession) }
     }
 
-    /// ⛔ AN ABSOLUTE REQUEST MEETS A TOGGLE EVENT, so it is applied only when the
-    /// two disagree. Feeding it unconditionally would double-flip whenever the OS
-    /// and this app already agreed.
-    private func mute(desiredMuted: Bool) async {
-        guard let media = state.media else { return }
-        guard media.microphoneEnabled == desiredMuted else { return }
-        await apply(.muteToggled)
-    }
-
     // MARK: - The one sink
 
     /// Apply one event, perform what it asked for, then settle.
@@ -377,7 +385,7 @@ final class IncomingCallModel: LiveCallControls {
     private func perform(_ command: IncomingCallCommand) async {
         switch command {
         // ⚠️ ALREADY DONE, AND DONE EARLIER THAN THIS MODEL EXISTS TO DO IT.
-        // ``incomingPush(uuid:userInfo:)`` reports the call to CallKit before it
+        // ``incomingPush(uuid:event:handled:)`` reports the call to CallKit before it
         // parses the payload, because Apple's rule is about the PUSH rather than
         // about the state machine. ⛔ There is no notification of our own to draw:
         // CallKit's native screen IS the ring on this platform, unlike Android
@@ -488,12 +496,5 @@ final class IncomingCallModel: LiveCallControls {
         case let .failure(error):
             await apply(.answerRejected(.refused(message: FailureText.from(error).message)))
         }
-    }
-
-    /// ⚠️ THE WALL CLOCK, BECAUSE THE REDUCER'S BOUND IS A TIMESTAMP RATHER THAN A
-    /// COUNTDOWN — which is what lets the timeout be tested on Linux with no
-    /// sleeping task. See ``IncomingCallState/ringStartedAtMilliseconds``.
-    static func nowMilliseconds() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
     }
 }

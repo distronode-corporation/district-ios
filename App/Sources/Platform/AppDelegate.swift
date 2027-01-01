@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var presenter = NotificationPresenter(relay: relay, actions: .process)
 
     /// ⛔ NOT `weak`, UNLIKE ``registrar``, BECAUSE NOTHING ELSE OWNS IT. The
-    /// registrar and the incoming model belong to `DistrictApp`; this adapter is
+    /// registrar belongs to `DistrictApp`; this adapter is
     /// created here and its only reference is the registry's `delegate`, which is
     /// itself `weak`. A weak reference would deallocate it immediately and every
     /// VoIP push would reach nothing — which terminates the app.
@@ -48,10 +48,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var voipRegistry: PKPushRegistry?
 
     private weak var registrar: PushRegistrar?
-
-    /// The one ``IncomingCallModel``, for a ring cancel. ⚠️ Weak for the reason
-    /// ``registrar`` is: `DistrictApp` owns it. See ``adopt(incoming:)``.
-    private weak var incoming: IncomingCallModel?
 
     /// Whether ``adopt(registrar:)`` has run and the reference is still alive.
     ///
@@ -105,17 +101,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// the authorization prompt would mean the ring arrives only when the app
     /// happens to be running, which is never the case it exists for.
     ///
-    /// ⛔ `.main` IS WHAT MAKES `MainActor.assumeIsolated` SOUND IN EVERY CALLBACK
-    /// OF ``VoIPPushHandler``. The two move together.
-    ///
     /// ⚠️ IT COSTS NOTHING ON A BUILD THAT CANNOT RECEIVE PUSHES. A simulator or a
     /// provisioning profile without `aps-environment` simply never issues a
     /// credential, which the handler treats as an ordinary state.
     private func registerForVoIPPushes() {
-        let registry = PKPushRegistry(queue: .main)
-        registry.delegate = voip
-        registry.desiredPushTypes = [.voIP]
-        voipRegistry = registry
+        voipRegistry = voip.makeRegistry()
     }
 
     /// APNs issued a device token for this installation.
@@ -158,7 +148,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ///
     /// ⛔ A RING CANCEL (`call_ring_cancelled`, 3.0.1) IS THE ONE PAYLOAD READ, AND IT IS
     /// READ BEFORE THE REGISTRAR GUARD. A ring is answerable while the session is still
-    /// being checked, before any registrar exists (see ``adopt(incoming:)``), so the
+    /// being checked, before any registrar exists (see ``IncomingCallHost``), so the
     /// cancel cannot wait for one. Its work is local and short: end the CallKit ring
     /// and remove the ring's alert, no request. See ``RingCancel``.
     ///
@@ -191,7 +181,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) {
         if let cancel = RingCancel.parse(userInfo: userInfo) {
             nonisolated(unsafe) let finish = completionHandler
-            let model = incoming
+            let model = IncomingCallHost.model
             Task { @MainActor in
                 let outcome = await model?.ringCancelled(cancel) ?? .notRingingHere
                 // ⛔ THE CALL THIS DEVICE ANSWERED IS NOT TOUCHED AT ALL, its alert included.
@@ -234,18 +224,5 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // launch and the registrar attaches itself at a sign-in, so the handler
         // has almost always been holding a credential by the time this runs.
         voip.adopt(registrar: registrar)
-    }
-
-    /// Learn about the one ``IncomingCallModel``, and hand it anything already
-    /// ringing.
-    ///
-    /// ⚠️ CALLED FROM THE ROOT VIEW'S FIRST APPEARANCE RATHER THAN FROM A SIGN-IN,
-    /// unlike ``adopt(registrar:)``. A VoIP push has to be answerable on a handset
-    /// whose session is still being checked — see ``IncomingCallSession`` — so the
-    /// model attaches as early as there is a view, not as late as there is a
-    /// session.
-    func adopt(incoming: IncomingCallModel) {
-        self.incoming = incoming
-        voip.adopt(incoming: incoming)
     }
 }

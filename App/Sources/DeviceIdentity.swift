@@ -33,13 +33,32 @@ enum DeviceIdentity {
 /// ``InstallationLedger`` over `UserDefaults`, for the reason ``DeviceIdentity`` is
 /// there too: it is erased with the app, and the Keychain is not.
 ///
-/// ⛔ "FRESH INSTALL" IS READ OFF THE DEVICE ID'S ABSENCE, SO ``begin(defaults:)`` MUST
-/// RUN BEFORE ``DeviceIdentity/current(defaults:)``, which mints one. A dedicated
+/// ⛔ "FRESH INSTALL" IS READ OFF THE DEVICE ID'S ABSENCE, SO THIS TYPE ALSO MINTS THE ID
+/// (``deviceId``), after it has looked. A dedicated
 /// "first launch" key would read as absent on every EXISTING installation the first
 /// time a build carrying this code runs, and would sign every current user out on
 /// update. Every signed-in installation has a device id, because the token exchange
 /// sends one, so its absence can only wipe a store that holds no session of this
 /// installation's own.
+///
+/// ⛔ BUT AN ABSENT ID IS ONLY BELIEVED WHEN THE LAUNCH COULD READ PROTECTED DATA. A phone
+/// restarted and not yet unlocked can launch the app for a call, and its settings file "cannot
+/// be accessed until after the device has booted" and been unlocked once
+/// (`FileProtectionType.completeUntilFirstUserAuthentication`, the default), so EVERY setting
+/// reads as absent. Taking that for a fresh install would clear a good session. The Keychain
+/// says which it is, because its items have the same rule and an error of their own; see
+/// ``KeychainTokenStore/canReadProtectedData(items:)``. When it could not be read:
+///
+/// - nothing is owed, nothing is wiped and no id is saved;
+/// - every later question looks at the settings again, so once the phone is unlocked the same
+///   process finds its id, and the session, without a restart;
+/// - an id that is STILL absent proves nothing in this process, which may have kept the empty
+///   settings it launched with. The next launch decides. A real fresh install does not come
+///   this way: a person opens it first, on an unlocked phone.
+///
+/// ⚠️ NOT `UIApplication.isProtectedDataAvailable`, which answers another question: it is false
+/// whenever "the device is currently locked", so on every locked phone, not only before the
+/// first unlock. This also runs in `DistrictApp.init`, before there is a `UIApplication`.
 ///
 /// ⚠️ THE OWED FLAG IS ITS OWN KEY, NOT "THE DEVICE ID IS MISSING" READ AGAIN LATER,
 /// because the id is minted in the same launch: a wipe that failed (a store that
@@ -50,17 +69,32 @@ final class UserDefaultsInstallationLedger: InstallationLedger, @unchecked Senda
 
     private let defaults: UserDefaults
 
+    /// Used when no id can be read, and saved only for a fresh install.
+    private let newId = UUID().uuidString
+
     private init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
-    /// Raise the owed flag if this is the first run of this installation, and
-    /// return the ledger. ⛔ Before ``DeviceIdentity/current(defaults:)``; see the type.
-    static func begin(defaults: UserDefaults = .standard) -> UserDefaultsInstallationLedger {
-        if defaults.string(forKey: DeviceIdentity.defaultsKey) == nil {
+    /// Raise the owed flag and mint the device id if this is the first run of this
+    /// installation, and return the ledger.
+    static func begin(
+        defaults: UserDefaults = .standard,
+        canReadProtectedData: () -> Bool = { KeychainTokenStore.canReadProtectedData() }
+    ) -> UserDefaultsInstallationLedger {
+        let ledger = UserDefaultsInstallationLedger(defaults: defaults)
+        if defaults.string(forKey: DeviceIdentity.defaultsKey) == nil, canReadProtectedData() {
             defaults.set(true, forKey: owedKey)
+            defaults.set(ledger.newId, forKey: DeviceIdentity.defaultsKey)
         }
-        return UserDefaultsInstallationLedger(defaults: defaults)
+        return ledger
+    }
+
+    /// This installation's id. ⚠️ READ EACH TIME, because it may be readable only after the
+    /// first unlock; until then this is an id that is never saved.
+    var deviceId: String {
+        guard defaults.string(forKey: DeviceIdentity.defaultsKey) != nil else { return newId }
+        return DeviceIdentity.current(defaults: defaults)
     }
 
     var owesPreviousInstallWipe: Bool {

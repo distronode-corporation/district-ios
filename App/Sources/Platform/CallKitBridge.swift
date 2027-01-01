@@ -35,6 +35,23 @@ enum CallKitRequest: Sendable, Equatable {
     case reset
 }
 
+/// The part of `CXProvider` this app uses, so a test can record what CallKit is told. ⛔ A PROTOCOL
+/// BECAUSE APPLE SAYS "CXProvider is not intended for subclassing".
+protocol CallProvider: AnyObject {
+    func setDelegate(_ delegate: (any CXProviderDelegate)?, queue: DispatchQueue?)
+    func reportNewIncomingCall(
+        with UUID: UUID,
+        update: CXCallUpdate,
+        completion: @escaping @Sendable ((any Error)?) -> Void
+    )
+    func reportCall(with UUID: UUID, updated update: CXCallUpdate)
+    func reportCall(with UUID: UUID, endedAt dateEnded: Date?, reason endedReason: CXCallEndedReason)
+    func reportOutgoingCall(with UUID: UUID, startedConnectingAt dateStartedConnecting: Date?)
+    func reportOutgoingCall(with UUID: UUID, connectedAt dateConnected: Date?)
+}
+
+extension CXProvider: CallProvider {}
+
 /// What this app tells iOS about the call it is on, and what iOS tells it back.
 ///
 /// ⛔ A RECORDER IN ONE DIRECTION AND A COURIER IN THE OTHER, EXACTLY LIKE THE ANDROID
@@ -75,7 +92,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     /// The last transaction the OS refused, for diagnosis only. ⛔ Never user-facing.
     private(set) var lastTransactionFailure: String?
 
-    private let provider: CXProvider
+    private let provider: any CallProvider
 
     private let controller = CXCallController()
 
@@ -110,7 +127,8 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     /// first for the same reason.
     private var trackedCalls: Set<UUID> = []
 
-    init(audio: AudioSessionCoordinator) {
+    /// - Parameter provider: ⚠️ nil everywhere but a test, which stands in one that records.
+    init(audio: AudioSessionCoordinator, provider: (any CallProvider)? = nil) {
         self.audio = audio
         let configuration = CXProviderConfiguration()
         // ⛔ THE SOFTPHONE PUBLISHES NO VIDEO, IN EITHER DIRECTION. Declaring video
@@ -132,11 +150,11 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
         // call visible where a person looks for one, and it is a privacy statement
         // worth being deliberate about: the number is the one the operator dialled.
         configuration.includesCallsInRecents = true
-        provider = CXProvider(configuration: configuration)
+        self.provider = provider ?? CXProvider(configuration: configuration)
         super.init()
         // ⚠️ nil IS THE MAIN QUEUE. See the ⛔ on the type: it is what makes
         // `MainActor.assumeIsolated` in every callback below sound.
-        provider.setDelegate(self, queue: nil)
+        self.provider.setDelegate(self, queue: nil)
     }
 
     // ── Outbound ─────────────────────────────────────────────────────────────────
@@ -194,25 +212,33 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     /// ``updateCall(uuid:handle:callerName:)``. What has NOT changed is the push
     /// payload: it carries ids only, and nothing here may wait on the lookup.
     ///
-    /// ⚠️ IT THROWS AND THE CALLER MUST NOT TREAT THAT AS LOSING THE CALL. A refusal
+    /// ⛔ THE REPORT IS MADE BEFORE THIS RETURNS, WHICH IS WHY IT IS NOT `async`: the caller is
+    /// PushKit's callback, which has to report the call itself. See ``VoIPPushHandler``.
+    ///
+    /// ⚠️ A REFUSAL IS NOT HANDED ON, BECAUSE IT DOES NOT LOSE THE CALL. `answered` runs once, on
+    /// the main actor, when the OS has answered either way. A refusal
     /// here (Do Not Disturb, a cellular call in progress, a blocked number) is the OS
     /// declining to be told; the in-app ring is drawn independently so the call is
     /// still answerable, which is the degraded-first rule ``IncomingCallCommand/startRinging(workspace:call:)``
     /// states.
     ///
-    /// ⛔ THE CALL IS TRACKED BEFORE THE REPORT AND UNTRACKED IF THE REPORT THROWS,
+    /// ⛔ THE CALL IS TRACKED BEFORE THE REPORT AND UNTRACKED IF THE OS REFUSES IT,
     /// AND BOTH HALVES ARE DELIBERATE. Tracking first is not tidiness left over from
-    /// the old single slot: `try await` is a SUSPENSION POINT on the main actor, and
+    /// the old single slot: the OS answers after this returns, and
     /// `CXProvider`'s delegate queue is nil, so a `CXEndCallAction` for this very call
-    /// can be delivered while this method is suspended. Tracking afterwards would
+    /// can be delivered before that answer. Tracking afterwards would
     /// leave that action finding an untracked UUID and dropping the hang-up — the
     /// same defect the set was introduced to close, moved to a narrower window.
-    /// Untracking on the throw is the other half: this set is a record of what the OS
+    /// Untracking on a refusal is the other half: this set is a record of what the OS
     /// is HOLDING, and a call the OS declined to hold does not belong in it. The call
     /// itself survives the refusal (the owner still rings it in-app), and nothing is
     /// lost by forgetting it here, because the OS cannot send an action for a call it
     /// never accepted.
-    func reportIncomingCall(uuid: UUID, handle: String? = nil) async throws {
+    func reportIncomingCall(
+        uuid: UUID,
+        handle: String? = nil,
+        answered: @escaping @MainActor @Sendable () -> Void
+    ) {
         let update = CXCallUpdate()
         update.hasVideo = false
         update.supportsHolding = false
@@ -223,18 +249,21 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
             update.remoteHandle = CXHandle(type: .phoneNumber, value: handle)
         }
         trackedCalls.insert(uuid)
-        do {
-            try await provider.reportNewIncomingCall(with: uuid, update: update)
-        } catch {
-            trackedCalls.remove(uuid)
-            throw error
+        provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
+            let refused = error != nil
+            Task { @MainActor in
+                if refused {
+                    self?.trackedCalls.remove(uuid)
+                }
+                answered()
+            }
         }
     }
 
     /// Fill in who is calling on a call that has ALREADY been reported.
     ///
     /// ⛔ AN UPDATE, NOT A SECOND REPORT, AND THE ORDER IS THE WHOLE POINT.
-    /// ``reportIncomingCall(uuid:handle:)`` runs synchronously with the VoIP push
+    /// ``reportIncomingCall(uuid:handle:answered:)`` runs synchronously with the VoIP push
     /// because Apple terminates an app that does not report one; the identity
     /// arrives afterwards, from a request that may be slow, may fail, and on a
     /// handset that has not been unlocked since booting cannot succeed at all.
@@ -251,7 +280,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     /// ``IncomingCallModel``).
     ///
     /// ⚠️ AN EMPTY HANDLE IS NOT REPORTED, mirroring the guard in
-    /// ``reportIncomingCall(uuid:handle:)``: a `CXHandle` carrying an empty value
+    /// ``reportIncomingCall(uuid:handle:answered:)``: a `CXHandle` carrying an empty value
     /// is a blank row in the system's own call log rather than an absent one.
     ///
     /// ⚠️ nil FOR EITHER ARGUMENT MEANS "NO CHANGE" RATHER THAN "CLEAR IT", which
@@ -259,7 +288,7 @@ final class CallKitBridge: NSObject, CXProviderDelegate {
     ///
     /// ⛔ THE CAPABILITY FLAGS ARE ABSENT HERE AND ARE STILL BEING ASSERTED. A
     /// fresh `CXCallUpdate` carries `hasVideo` and the four `supports…` flags as
-    /// false, which is exactly what ``reportIncomingCall(uuid:handle:)`` set, so
+    /// false, which is exactly what ``reportIncomingCall(uuid:handle:answered:)`` set, so
     /// this update leaves them where they were. If that method ever turns one of
     /// them ON, this one has to set it too or the first identity to arrive would
     /// quietly turn it back off mid-call.

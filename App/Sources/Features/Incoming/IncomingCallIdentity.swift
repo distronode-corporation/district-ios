@@ -20,7 +20,7 @@ extension IncomingCallIdentity {
     /// ⛔ THE FETCH IS SECOND AND IT MAY NEVER BECOME FIRST. Apple terminates an app
     /// that receives a VoIP push without reporting a call, and repeated offences
     /// stop the pushes being delivered at all. The ⛔ on
-    /// ``IncomingCallModel/incomingPush(uuid:event:)`` carries the detail. Reporting
+    /// ``IncomingCallModel/incomingPush(uuid:event:handled:)`` carries the detail. Reporting
     /// is synchronous with the push; this is a round trip that may take a second,
     /// may fail, and may never answer at all. Anything that put an `await` on this
     /// ahead of the report would trade the whole feature for a caller's name.
