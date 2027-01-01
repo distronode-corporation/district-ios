@@ -205,6 +205,10 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
+- Working hours: when the hours cannot be read, the editor says so and offers Try again. It used
+  to show every day as not bookable with Save enabled, so a save could add hours the scheduler
+  already had. The same holds when a save partly lands and the read after it fails
+  (district-macos#216).
 - Persona preview: the microphone permission is asked for before the preview call is set up. On a
   first preview, a slow answer to the prompt could let the assistant leave the call before the
   person joined, and it then answered without the business's hours and services. A preview closed

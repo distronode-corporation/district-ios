@@ -29,6 +29,10 @@ final class SchedulingAvailabilityRulesModel {
     private(set) var week: [[SchedulingHoursDraftRange]] =
         Array(repeating: [], count: SchedulingWorkingHours.dayCount)
     private(set) var stored: [SchedulingAvailabilityRule] = []
+    /// ⛔ WHETHER ``stored`` IS WHAT THE FORK HOLDS. The save is a diff against it, so a week
+    /// saved against rules that were never read, or read before a save that partly landed,
+    /// creates windows the fork already has.
+    private(set) var isLoaded = false
     private(set) var loadState: SchedulingWriteState = .idle
     private(set) var state: SchedulingWriteState = .idle
 
@@ -51,7 +55,7 @@ final class SchedulingAvailabilityRulesModel {
     /// operator can already see which window is wrong, so pressing a live button to
     /// be told again buys nothing.
     var canSave: Bool {
-        !state.isWorking && SchedulingWorkingHours.isValid(week)
+        isLoaded && !loadState.isWorking && !state.isWorking && SchedulingWorkingHours.isValid(week)
     }
 
     func errors(forRow row: Int) -> [String?] {
@@ -65,8 +69,10 @@ final class SchedulingAvailabilityRulesModel {
             let rules = try await admin.availabilityRules(workspaceId: workspaceId)
             stored = rules
             week = SchedulingWorkingHours.week(from: rules)
+            isLoaded = true
             loadState = .idle
         } catch {
+            isLoaded = false
             loadState = .failed(SchedulingFailureCopy.text(forAny: error))
         }
     }
@@ -136,7 +142,7 @@ final class SchedulingAvailabilityRulesModel {
         // failure means SOME of them landed; keeping the draft would build the next
         // diff on a baseline that is now wrong, and re-issue deletes and creates
         // that already happened. What is on screen afterwards is what the fork
-        // holds.
+        // holds, or, when the re-read fails too, no week at all until one is read.
         await load()
         onSaved(stored)
     }
