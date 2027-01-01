@@ -202,6 +202,9 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   With 9.2.2, a token request or a login waits for a core sign-out that has started. If the
   app ends after that sign-out recorded its revoke, the next launch removes the old session
   from the device, keeps the recorded revoke, and retries it.
+- Reschedule a booking: the times on screen are always the picked day's. Picking a second day before
+  the first one's times had arrived could leave the first day's times under it, and choosing one
+  moved the booking to that day (district-macos#214).
 - Apple Watch: a canned reply no longer clears words typed in the reply box; an availability
   write still sending for one workspace no longer holds the switch of the next; Home lists only
   the live calls of the workspace it shows (fixes #194).
