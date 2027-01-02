@@ -209,6 +209,10 @@ at the end; they stay in `[Unreleased]` when the 3.4.x entries move.
   first preview, a slow answer to the prompt could let the assistant leave the call before the
   person joined, and it then answered without the business's hours and services. A preview closed
   while it is still starting now stays closed (#205).
+- Phone numbers: each number's actions report only their own result. A release whose answer was
+  lost used to disable Release and Reapply on every number and show its error under all of them.
+  A released number now leaves the list, and cannot be released a second time (as on the
+  Mac, district-macos#217).
 - Tests: the Account screen and iPad Voice references are re-recorded with the current version
   and copy (fixes #191); the question editor and the phone's tab shell are drawn as images
   (#161).

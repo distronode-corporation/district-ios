@@ -40,9 +40,9 @@ final class MarketplaceProvisioningModelTests: ScreenSnapshotTestCase {
 
         await model.release(phoneNumber: "+14165550100")
         XCTAssertNil(model.confirmation, "the dialog closes on the attempt")
-        XCTAssertFalse(model.numberWrite.isArmed)
-        XCTAssertTrue(model.numberWrite.refusedRepeat)
-        XCTAssertTrue(model.numberWrite.isFailure)
+        XCTAssertFalse(model.numberWrite(for: "+14165550100").isArmed)
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").refusedRepeat)
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").isFailure)
 
         model.requestConfirmation(.release(phoneNumber: "+14165550100"))
         XCTAssertNil(model.confirmation, "an unarmed write opens no confirmation")
@@ -51,13 +51,46 @@ final class MarketplaceProvisioningModelTests: ScreenSnapshotTestCase {
         XCTAssertEqual(Self.sent(transport), ["POST \(Self.release)"], "nothing is sent after the lost answer")
     }
 
+    /// One number's lost answer is its own: another number keeps its controls and shows no
+    /// failure that is not its own.
+    func testALostReleaseDisarmsOnlyItsOwnNumber() async throws {
+        let (model, transport) = try await makeModel([
+            Self.release: .refused(500), Self.configure: .fixture("district-number-configure"),
+        ])
+        await model.release(phoneNumber: "+14165550100")
+        XCTAssertFalse(model.isArmed(phoneNumber: "+14165550100"))
+        XCTAssertTrue(model.isArmed(phoneNumber: "+14165550199"))
+        XCTAssertNil(model.numberWrite(for: "+14165550199").notice)
+        model.requestConfirmation(.release(phoneNumber: "+14165550199"))
+        XCTAssertEqual(model.confirmation, .release(phoneNumber: "+14165550199"))
+        await model.configure(phoneNumber: "+14165550199")
+        XCTAssertEqual(model.numberWrite(for: "+14165550199").notice, MarketplaceCopy.configureDone)
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").refusedRepeat)
+        XCTAssertEqual(Self.sent(transport), ["POST \(Self.release)", "POST \(Self.configure)"])
+        XCTAssertEqual(model.releasedNumbers, [], "nothing proved the release")
+    }
+
+    /// A released number is gone: no second release, whatever the list still shows.
+    func testAReleasedNumberTakesNoMoreWrites() async throws {
+        let (model, transport) = try await makeModel([Self.release: .fixture("district-number-release")])
+        await model.release(phoneNumber: "+14165550100")
+        XCTAssertEqual(model.releasedNumbers, ["+14165550100"])
+        XCTAssertFalse(model.isArmed(phoneNumber: "+14165550100"))
+        model.requestConfirmation(.release(phoneNumber: "+14165550100"))
+        XCTAssertNil(model.confirmation)
+        await model.release(phoneNumber: "+14165550100")
+        await model.configure(phoneNumber: "+14165550100")
+        XCTAssertEqual(Self.sent(transport), ["POST \(Self.release)"])
+        XCTAssertTrue(model.isArmed(phoneNumber: "+14165550199"))
+    }
+
     /// A 4xx proves the release did not land, so the control comes back with the refusal shown.
     func testARefusedReleaseReArms() async throws {
         let (model, _) = try await makeModel([Self.release: .refused(409, "Still assigned to a rule.")])
         await model.release(phoneNumber: "+14165550100")
-        XCTAssertTrue(model.numberWrite.isArmed)
-        XCTAssertFalse(model.numberWrite.refusedRepeat)
-        XCTAssertEqual(model.numberWrite.notice, "Still assigned to a rule.")
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").isArmed)
+        XCTAssertFalse(model.numberWrite(for: "+14165550100").refusedRepeat)
+        XCTAssertEqual(model.numberWrite(for: "+14165550100").notice, "Still assigned to a rule.")
         model.requestConfirmation(.release(phoneNumber: "+14165550100"))
         XCTAssertEqual(model.confirmation, .release(phoneNumber: "+14165550100"))
     }
@@ -66,23 +99,23 @@ final class MarketplaceProvisioningModelTests: ScreenSnapshotTestCase {
     func testAReleaseWithWarningsIsDoneAndNamesThem() async throws {
         let (model, _) = try await makeModel([Self.release: .fixture("district-number-release-warnings")])
         await model.release(phoneNumber: "+14165550100")
-        XCTAssertFalse(model.numberWrite.isFailure)
-        let notice = try XCTUnwrap(model.numberWrite.notice)
+        XCTAssertFalse(model.numberWrite(for: "+14165550100").isFailure)
+        let notice = try XCTUnwrap(model.numberWrite(for: "+14165550100").notice)
         XCTAssertTrue(notice.hasPrefix(MarketplaceCopy.releaseWarningEyebrow), notice)
         XCTAssertTrue(notice.contains("monthly charge"), notice)
 
         let (clean, _) = try await makeModel([Self.release: .fixture("district-number-release")])
         await clean.release(phoneNumber: "+14165550100")
-        XCTAssertEqual(clean.numberWrite.notice, MarketplaceCopy.releaseDone)
+        XCTAssertEqual(clean.numberWrite(for: "+14165550100").notice, MarketplaceCopy.releaseDone)
     }
 
     /// Configure converges, so even a 5xx leaves it armed.
     func testAFailedConfigureStaysArmed() async throws {
         let (model, _) = try await makeModel([Self.configure: .refused(500)])
         await model.configure(phoneNumber: "+14165550100")
-        XCTAssertTrue(model.numberWrite.isFailure)
-        XCTAssertTrue(model.numberWrite.isArmed)
-        XCTAssertFalse(model.numberWrite.refusedRepeat)
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").isFailure)
+        XCTAssertTrue(model.numberWrite(for: "+14165550100").isArmed)
+        XCTAssertFalse(model.numberWrite(for: "+14165550100").refusedRepeat)
     }
 
     // MARK: - The billable lookup

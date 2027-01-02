@@ -106,6 +106,9 @@ struct MarketplaceView: View {
         // why the two provisioning reads are not fired here either: the filing list spends a
         // carrier call per in-review bundle, so it loads when its own tab is opened.
         .task { await model.loadOwned() }
+        // ⚠️ A RELEASED NUMBER LEAVES THE LIST. Its open sheet stays, with the notice: a release
+        // can come back with a warning about its monthly charge.
+        .onChange(of: provisioning.releasedNumbers) { reloadOwned() }
         // ⛔ ONE SHEET PER DECISION, AND THE CONFIRMATION SHEET IS PRESENTED FROM THE MODEL'S
         // OWN STATE rather than from a local flag. That is what makes ``NumberProvisioningModel``
         // the only thing that can open a confirmation, and therefore what lets it REFUSE to open

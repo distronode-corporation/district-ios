@@ -41,7 +41,7 @@ struct NumberActionsSheet: View {
                 Text(NumberWireText.meta(number))
                     .font(DistrictType.bodySmall)
                     .foregroundStyle(colors.mutedForeground)
-                NumberWriteNotice(state: model.numberWrite)
+                NumberWriteNotice(state: model.numberWrite(for: number.phoneNumber))
                 actions
             }
             .padding(DistrictSpacing.gutter)
@@ -82,7 +82,7 @@ struct NumberActionsSheet: View {
                 Task { await model.configure(phoneNumber: number.phoneNumber) }
             }
             .buttonStyle(.districtSecondary)
-            .disabled(!model.numberWrite.isArmed)
+            .disabled(!model.isArmed(phoneNumber: number.phoneNumber))
             Text(MarketplaceCopy.configureCaption)
                 .font(DistrictType.caption)
                 .foregroundStyle(colors.mutedForeground)
@@ -99,7 +99,7 @@ struct NumberActionsSheet: View {
             model.requestConfirmation(.release(phoneNumber: number.phoneNumber))
         }
         .buttonStyle(.districtDestructive)
-        .disabled(!model.numberWrite.isArmed)
+        .disabled(!model.isArmed(phoneNumber: number.phoneNumber))
         // ⛔ IDENTIFIED SO A TEST CAN ASSERT IT EXISTS AND NEVER PRESS IT. It is in
         // `UITestApp.forbiddenSurfaces` and the tap helper refuses it outright:
         // releasing a number is irreversible, billed, and against the live workspace.
